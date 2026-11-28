@@ -969,6 +969,7 @@ impl Checker<'_> {
             ExprKind::Run(cmd) => {
                 self.backslash_before_blanks(cmd);
                 self.shell_expansions(e.span);
+                self.has_builtin(cmd);
                 walk_children(e, self);
             }
             _ => walk_children(e, self),
@@ -1357,6 +1358,71 @@ impl Checker<'_> {
         self.report(e);
     }
 
+    /// The lint for a command that ok has a built-in function for (SPEC.md
+    /// 17.1): `rm`, `mkdir`, `cp`, `mv` and `touch` do not exist on Windows,
+    /// so a script that runs them is not portable, and nothing else says so.
+    /// Only the plain forms are reported, those whose flags the built-in
+    /// covers, so the advice is never wrong for the command as written.
+    fn has_builtin(&mut self, cmd: &Command) {
+        fn lit(w: &CmdWord) -> Option<&str> {
+            match w.parts.as_slice() {
+                [CmdPart::Lit(s)] => Some(s.as_str()),
+                _ => None,
+            }
+        }
+        let Some(program) = cmd.words.first().and_then(lit) else {
+            return;
+        };
+        // The flags the built-in covers, and what to write.
+        let (flags, builtin, does): (&[&str], _, _) = match program {
+            "rm" => (
+                &["-r", "-R", "-f", "-rf", "-fr", "-Rf", "-fR"],
+                "remove(path)",
+                "deletes a file or a directory tree, and returns false when there was nothing to delete",
+            ),
+            "mkdir" => (
+                &["-p"],
+                "mkdir(path)",
+                "creates the directory and its parents, and does nothing when it exists",
+            ),
+            "cp" => (
+                &["-r", "-R"],
+                "copy(src, dst)",
+                "copies a file or a directory tree to dst, which is the exact destination and not a directory to copy into",
+            ),
+            "mv" => (
+                &[],
+                "move(src, dst)",
+                "renames or moves a file or a directory",
+            ),
+            "touch" => (
+                &[],
+                "touch(path)",
+                "creates an empty file or updates its modification time",
+            ),
+            _ => return,
+        };
+        let covered = cmd.words[1..].iter().all(|w| match lit(w) {
+            Some(s) if s.starts_with('-') => flags.contains(&s),
+            _ => true,
+        });
+        if !covered || !cmd.redirects.is_empty() {
+            return;
+        }
+        let first = cmd.words[0].span;
+        let e = OkError::at(
+            ErrKind::Command,
+            first,
+            format!("`{program}` is not on every system, and ok has it built in"),
+        )
+        .with_note(format!("{builtin} {does}"))
+        .with_help(format!(
+            "use {builtin} so that the script also runs on Windows"
+        ))
+        .as_warning();
+        self.report(e);
+    }
+
     /// The lints for an unquoted `*` and `$NAME` in a command (SPEC.md 9.2
     /// rule 1). ok passes both to the program as text. Someone used to a
     /// shell expects the matching files and the variable's value, and the
@@ -1682,6 +1748,25 @@ mod tests {
         clean("run echo {glob(\"src/*.sh\")} costs $5\n");
         clean("run make with {env: {GLOB: \"*\"}} # all of *\n");
         clean("print(2 * 3)\n");
+    }
+
+    #[test]
+    fn commands_with_a_builtin_are_warnings() {
+        let want = "warning command: `rm` is not on every system";
+        one("run rm -rf dist\n", want);
+        one("let d = \"x\"\nrun rm {d}\n", want);
+        one("run mkdir -p a/b\n", "`mkdir` is not on every system");
+        one("run cp -r a b\n", "`cp` is not on every system");
+        one("run mv a b\n", "`mv` is not on every system");
+        one("run touch a\n", "`touch` is not on every system");
+        // Flags the built-in does not cover, a redirect, another program,
+        // and a program named by a value are left alone.
+        clean("run rm -i old\n");
+        clean("run cp -a a b\n");
+        clean("run mkdir -m 700 a\n");
+        clean("run touch -d yesterday a\n");
+        clean("run rmdir a\n");
+        clean("let tool = \"rm\"\nrun {tool} a\n");
     }
 
     #[test]

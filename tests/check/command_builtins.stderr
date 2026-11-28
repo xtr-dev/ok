@@ -1,0 +1,25 @@
+warning[command]: `rm` is not on every system, and ok has it built in
+ --> command_builtins.ok:2:5
+  |
+2 | run rm -rf dist
+  |     ^^
+  |
+  = note: remove(path) deletes a file or a directory tree, and returns false when there was nothing to delete
+  = help: use remove(path) so that the script also runs on Windows
+warning[command]: `mkdir` is not on every system, and ok has it built in
+ --> command_builtins.ok:3:5
+  |
+3 | run mkdir -p dist/bin
+  |     ^^^^^
+  |
+  = note: mkdir(path) creates the directory and its parents, and does nothing when it exists
+  = help: use mkdir(path) so that the script also runs on Windows
+warning[command]: `cp` is not on every system, and ok has it built in
+ --> command_builtins.ok:4:5
+  |
+4 | run cp -r src dist/src
+  |     ^^
+  |
+  = note: copy(src, dst) copies a file or a directory tree to dst, which is the exact destination and not a directory to copy into
+  = help: use copy(src, dst) so that the script also runs on Windows
+ok: 1 file checked: 3 warnings

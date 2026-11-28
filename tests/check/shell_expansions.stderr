@@ -6,10 +6,10 @@ warning[command]: ok does not expand `*`: the program gets `src/*.sh` as written
   |
   = help: For the matching files write {...glob("src/*.sh")}. To pass the text itself, quote it: "src/*.sh"
 warning[command]: ok does not expand `$HOME`: the program gets it as written
- --> shell_expansions.ok:2:20
+ --> shell_expansions.ok:2:21
   |
-2 | run cp dist/all.sh $HOME/bin
-  |                    ^^^^^^^^^
+2 | run scp dist/all.sh $HOME/bin
+  |                     ^^^^^^^^^
   |
   = help: Write {env.HOME} for the environment variable, or {HOME} for an ok variable. To pass the text itself, quote it
 ok: 1 file checked: 2 warnings

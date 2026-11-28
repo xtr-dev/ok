@@ -1,0 +1,6 @@
+# Commands that ok has a built-in function for.
+run rm -rf dist
+run mkdir -p dist/bin
+run cp -r src dist/src
+# Flags the built-in does not cover are left alone.
+run cp -a src backup

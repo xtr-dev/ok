@@ -2453,7 +2453,7 @@ The only reserved first arguments are `trust`, `untrust` and `self`.
 
 | Command | Meaning |
 |---|---|
-| `ok self init [--wrappers [--checksums FILE]]` | Write a starter `.ok/ok.ok` (with `requires` set to this version's major.minor, such as `"0.4"`) in the current directory. With `--wrappers`, also write the wrappers `./ok`, `ok.cmd`, `ok.ps1` (18), for which the checksums of this version's release are downloaded from the release (`SHA256SUMS`), or read from `FILE`; without it, nothing is downloaded, and `--checksums` is a usage error. In a directory that already has a root file (15.1), `ok self init` is an error, and `ok self init --wrappers` writes only the wrappers, which is how an existing project gets them. Refuses to overwrite a file, and with `--wrappers` refuses next to an `ok/` directory, whose name `./ok` needs. |
+| `ok self init [--wrappers [--checksums FILE]]` | Write a starter `.ok/ok.ok` (with `requires` set to this version's major.minor, such as `"0.4"`) in the current directory. With `--wrappers`, also write the wrappers `./ok`, `ok.cmd`, `ok.ps1` (18), for which the checksums of this version's release are downloaded from the release (`SHA256SUMS`), or read from `FILE`; without it, nothing is downloaded, and `--checksums` is a usage error. After writing a starter file it prints that `ok trust --dir` turns the trust prompt off for a project of one's own (16.5). In a directory that already has a root file (15.1), `ok self init` is an error, and `ok self init --wrappers` writes only the wrappers, which is how an existing project gets them. Refuses to overwrite a file, and with `--wrappers` refuses next to an `ok/` directory, whose name `./ok` needs. |
 | `ok self promote` | Move the project to the `.ok/` layout (15.1), in the project root that discovery finds: a `.ok` root file moves to `.ok/ok.ok`, byte for byte, and the contents of a deprecated `ok/` directory (one that holds `*.ok` files) move into `.ok/`, after which the empty `ok/` is removed. It checks every move before making any and refuses, changing nothing, when a target exists, when `ok/ok.ok` would become a second root file, or when the `.ok` file, `ok/` or `.ok/` is a symbolic link; a failed move undoes the earlier ones. A root `ok.ok` stays where it is. When there is nothing to move, a project with a root `ok.ok` gets an error that names that file, and a project already at `.ok/ok.ok` gets the message that there is nothing to promote, with exit code 0. Since imports are relative to the importing file, it lists each import in the root file and the moved ok files whose path no longer points at the same file, with the path to write instead. After moving `ok/`, it also lists each string and command argument in those files that names `ok/` at the start of a path segment (such as a `sources` glob `"ok/**/*.sql"` or an argument `--dir=ok/data`), because such paths are relative to the project root and no longer match; it does not say what to write, since it cannot know what the text is for. It changes no file's content. Moved files have new paths, so the project needs trust again (16.2), which it says; it never carries trust over. |
 | `ok self completions SHELL` | Print a completion script for `zsh`, `bash`, `fish` or `powershell`. |
 | `ok self complete -- WORDS...` | Used by completion scripts; prints candidates. |
@@ -2526,7 +2526,14 @@ The check does not follow calls: a function with an unknown name in its body
 is reported even if nothing calls it.
 
 **Lints** are warnings about code that runs but is almost certainly wrong.
-There are four.
+There are five.
+
+**A command that ok has a built-in for**: `rm`, `mkdir`, `cp`, `mv` and
+`touch` as the program of a command, which do not exist on every system
+(12.1 has `remove`, `mkdir`, `copy`, `move` and `touch`). It is reported
+only when the built-in covers every flag of the command (`-r`, `-R` and
+`-f` for `rm`, `-p` for `mkdir`, `-r` and `-R` for `cp`, none for `mv` and
+`touch`) and the command has no redirect.
 
 **An unquoted `*` in a command** and **an unquoted `$NAME` in a command**
 (9.2 rule 1) are reported for each word of a command that has a `*`, or a

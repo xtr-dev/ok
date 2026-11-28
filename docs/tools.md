@@ -119,6 +119,7 @@ The checker also has lints, which are warnings about code that runs but is almos
 - A `\` at the end of a command line that has spaces or tabs after it. Such a `\` does not continue the command on the next line. It is passed to the program as an argument.
 - An unquoted `*` in a command, as in `run cat src/*.sh`. ok does not expand file patterns, so `cat` gets the text `src/*.sh`. The help line shows the form with `glob`.
 - An unquoted `$NAME` in a command, as in `run cp app $HOME/bin`. ok does not expand it. Write `{env.HOME}`.
+- A command that ok has a built-in function for: `run rm -rf dist`, `run mkdir -p`, `run cp -r`, `run mv` and `run touch`. These programs do not exist on Windows, and [`remove`, `mkdir`, `copy`, `move` and `touch`](files.md) work everywhere. A command with a flag that the function does not cover, such as `cp -a`, is not reported.
 
 Quote the text to pass it as it is, which also silences the warning: `run find . -name "*.bak"`.
 
@@ -222,6 +223,8 @@ Findings and their summary go to stderr. The summary of a check without findings
 ```output run="ok self init"
 wrote .ok/ok.ok
 run ok hello
+ok asks for trust before it runs a task, and again after each change to a project file
+in a project of your own, ok trust --dir turns the question off for this directory
 ```
 
 The starter file has one task, and it requires the version of ok that wrote it (here 0.4):

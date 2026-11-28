@@ -1451,7 +1451,10 @@ fn init_writes_dot_ok_slash_ok_ok_without_network() {
         .output()
         .unwrap();
     assert!(o.status.success(), "{}", err(&o));
-    assert_eq!(out(&o), "wrote .ok/ok.ok\nrun ok hello\n");
+    assert_eq!(
+        out(&o),
+        "wrote .ok/ok.ok\nrun ok hello\nok asks for trust before it runs a task, and again after each change to a project file\nin a project of your own, ok trust --dir turns the question off for this directory\n"
+    );
     let names: Vec<String> = std::fs::read_dir(&p.dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

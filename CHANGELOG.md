@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - `ok self check` warns about an unquoted `*` and an unquoted `$NAME` in a command, as in `run cat src/*.sh` and `run cp app $HOME/bin`. ok passes both to the program as text, where a shell would expand them. The warning shows what to write: `{...glob("src/*.sh")}` and `{env.HOME}`. Quote the text to pass it as it is.
+- `ok self check` warns about `run rm`, `run mkdir`, `run cp`, `run mv` and `run touch` when the built-in `remove`, `mkdir`, `copy`, `move` or `touch` does the same, because these programs do not exist on Windows. A command with a flag that the built-in does not cover, such as `cp -a`, is not reported.
+- `ok self init` prints that `ok trust --dir` turns the trust prompt off for a project of your own.
 - A failed command that was written with an unquoted `*` has a help line that says the pattern was not expanded.
 - Three errors that people coming from a shell or Make meet first have a help line. `$name` in an expression says how ok writes variables. `NAME = value` for a name that does not exist says to use `let` or `var`. `NAME ?= value` says to use `env.get("NAME", "default")`.
 - The error for a top-level `let` in a project file that is not a constant says that the value can also be computed in a `fn` that the tasks call.

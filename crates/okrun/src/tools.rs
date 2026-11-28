@@ -409,14 +409,14 @@ pub fn init(args: &[String], start: &Path) -> R<Value> {
         }
         match existing {
             None => println!(
-                "wrote .ok/ok.ok, ./ok, ok.cmd and ok.ps1 (pinned to ok {version})\nrun ./ok hello (or ok.cmd hello on Windows)"
+                "wrote .ok/ok.ok, ./ok, ok.cmd and ok.ps1 (pinned to ok {version})\nrun ./ok hello (or ok.cmd hello on Windows)\n{OWN_PROJECT_HINT}"
             ),
             Some(_) => println!(
                 "wrote ./ok, ok.cmd and ok.ps1 (pinned to ok {version})\nrun ./ok (or ok.cmd on Windows) to list the tasks"
             ),
         }
     } else {
-        println!("wrote .ok/ok.ok\nrun ok hello");
+        println!("wrote .ok/ok.ok\nrun ok hello\n{OWN_PROJECT_HINT}");
     }
     Ok(Value::Null)
 }
@@ -490,6 +490,12 @@ enum Step {
 /// `ok self promote` (SPEC.md 17): move a `.ok` root file to `.ok/ok.ok`
 /// and the deprecated `ok/` directory's contents into `.ok/`, checking
 /// every move before making any and undoing them all if one fails.
+/// Printed by `ok self init` for a new project. Whoever runs `init` wrote
+/// the project, so the trust prompt after every edit protects them from
+/// nothing. The prompt itself does not say this, because it is also shown
+/// to someone who cloned a stranger's repository.
+const OWN_PROJECT_HINT: &str = "ok asks for trust before it runs a task, and again after each change to a project file\nin a project of your own, ok trust --dir turns the question off for this directory";
+
 pub fn promote(args: &[String], start: &Path) -> R<Value> {
     if let Some(a) = args.first() {
         return Err(usage(&format!(
