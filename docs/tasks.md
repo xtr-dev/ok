@@ -309,7 +309,7 @@ On a second run with `VERSION` unchanged, ok skips the body of the task and prin
 gen: up to date
 ```
 
-Both lists hold glob patterns relative to the project root, or relative to the sub-project for a [mounted](#mounting-a-sub-project) task. ok skips a task when all of this is true:
+Both lists hold glob patterns relative to the project root, or relative to the sub-project for a [mounted](#mounting-a-sub-project) task. A pattern can use a top-level constant: with `let DIST = "dist"`, write `outputs ["{DIST}/app.tar.gz"]`. ok skips a task when all of this is true:
 
 - the task declares `outputs`;
 - every output pattern matches at least one file;

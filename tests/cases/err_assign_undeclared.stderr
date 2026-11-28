@@ -1,0 +1,7 @@
+error[name]: unknown name `NAME`
+ --> err_assign_undeclared.ok:1:1
+  |
+1 | NAME = "greet"
+  | ^^^^ not defined here
+  |
+  = help: to declare a variable write `let NAME = ...`, or `var NAME = ...` if it changes later

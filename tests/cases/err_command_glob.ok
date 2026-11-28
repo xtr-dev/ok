@@ -1,0 +1,2 @@
+# The pattern reaches the program as text; the help line says so.
+run ok-fixture exit 3 src/*.sh

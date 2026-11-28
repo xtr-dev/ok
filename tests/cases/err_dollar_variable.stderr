@@ -1,0 +1,7 @@
+error[syntax]: unexpected character `$`
+ --> err_dollar_variable.ok:2:7
+  |
+2 | print($name)
+  |       ^
+  |
+  = help: ok has no `$`: write `name` for a variable and `env.NAME` for an environment variable, and `{name}` inside a string or a command

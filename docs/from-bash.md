@@ -402,7 +402,7 @@ The table maps make to ok:
 | `.PHONY: test` | nothing: a task always runs unless it declares `outputs` |
 | `out.txt: in.txt` | `task gen sources ["in.txt"] outputs ["out.txt"] { ... }` |
 | `make VERSION=1.2 release` | `ok release --version 1.2`, with `task release(--version: string)` |
-| `PORT ?= 8080` | `task serve(--port: int = 8080)`, or `env.get("PORT", "8080")` |
+| `PORT ?= 8080` | `task serve(--port: int = 8080)`, or `env.get("PORT", "8080")` inside a task or function |
 | `include .env` | `env file ".env"` |
 | `make -n deploy` | `ok --dry-run deploy` |
 | `make -j4` | `ok -j4 build` (independent dependencies already run in parallel) |

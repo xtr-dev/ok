@@ -516,7 +516,10 @@ impl Interp {
     fn eval_run(&mut self, e: &Expr, scope: &Rc<Scope>, mode: crate::command::Mode) -> R<Value> {
         use crate::command::{Mode, is_run};
         match &e.kind {
-            ExprKind::Run(cmd) => self.run_command(cmd, e.span, mode, None, scope),
+            ExprKind::Run(cmd) => {
+                let r = self.run_command(cmd, e.span, mode, None, scope);
+                self.with_glob_hint(r, e.span)
+            }
             ExprKind::RunFn { bang, args } => {
                 self.run_function(args, *bang, e.span, mode, None, scope)
             }
@@ -531,7 +534,8 @@ impl Interp {
                 };
                 match &inner.kind {
                     ExprKind::Run(cmd) => {
-                        self.run_command(cmd, inner.span, mode, Some(left), scope)
+                        let r = self.run_command(cmd, inner.span, mode, Some(left), scope);
+                        self.with_glob_hint(r, inner.span)
                     }
                     ExprKind::RunFn { bang, args } => {
                         self.run_function(args, *bang, inner.span, mode, Some(left), scope)
@@ -541,6 +545,26 @@ impl Interp {
             }
             _ => self.eval_lazy(e, scope),
         }
+    }
+
+    /// Adds a help line to the error of a failed command that was written
+    /// with an unquoted `*`: the program got the pattern as text, which a
+    /// shell user does not expect (SPEC.md 9.2 rule 1).
+    fn with_glob_hint(&self, r: R<Value>, span: Span) -> R<Value> {
+        let Err(Flow::Err(mut e)) = r else {
+            return r;
+        };
+        if e.kind == ErrKind::Command && e.exit_code.is_some() && e.help.is_none() {
+            let text = &self.sources.file(span.file).text[span.start as usize..span.end as usize];
+            if let Some(hit) = crate::command::bare_hits(text).into_iter().find(|h| h.glob) {
+                e.help = Some(format!(
+                    "ok does not expand `*`, so the program got `{}` as written. {}",
+                    hit.text,
+                    hit.glob_fix()
+                ));
+            }
+        }
+        Err(Flow::Err(e))
     }
 
     /// Run a script file. `name` is how errors refer to it.
@@ -1075,9 +1099,16 @@ impl Interp {
 
     fn assign(&mut self, place: &Place, op: AssignOp, value: &Expr, scope: &Rc<Scope>) -> R<()> {
         let Some(owner) = scope.owner(&place.root) else {
-            return Err(self
-                .unknown_name(&place.root, place.root_span, scope)
-                .into());
+            let mut e = self.unknown_name(&place.root, place.root_span, scope);
+            // `NAME = value` is how a shell or Make user declares a
+            // variable, so say how ok does it unless a close name exists.
+            if place.path.is_empty() && op == AssignOp::Set && e.help.is_none() {
+                e.help = Some(format!(
+                    "to declare a variable write `let {0} = ...`, or `var {0} = ...` if it changes later",
+                    place.root
+                ));
+            }
+            return Err(e.into());
         };
         let is_mut = owner
             .vars
@@ -2764,7 +2795,7 @@ pub(crate) fn check_items(prog: &Program, kind: FileKind) -> Result<(), OkError>
                     let (msg, help) = if project {
                         (
                             "a project file's top-level `let` must be a constant",
-                            "loading a project never runs code; compute the value inside the task that needs it",
+                            "loading a project never runs code; compute the value inside the task that needs it, or in a `fn` that the tasks call",
                         )
                     } else {
                         (

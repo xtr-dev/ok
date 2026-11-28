@@ -1,0 +1,7 @@
+error[syntax]: ok has no `?=`
+ --> err_make_default.ok:1:1
+  |
+1 | VERSION ?= "dev"
+  | ^^^^^^^^^
+  |
+  = help: for an environment variable with a default, write env.get("VERSION", "default") inside a task or function

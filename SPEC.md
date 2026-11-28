@@ -1013,7 +1013,10 @@ Rules:
    `}`, `|`, `>`, `<`, `(`, `)` and `;`. Backslash is an ordinary character in
    bare words (`C:\tools\x.exe` works); there are no escapes in bare words.
    `*`, `?`, `~`, `$` and `[ ]` are literal: there is no globbing, no tilde
-   expansion and no variable expansion.
+   expansion and no variable expansion. `ok self check` warns about an
+   unquoted `*` and `$NAME` (17.1), and the error of a failed command that
+   was written with an unquoted `*` has a help line that says the pattern
+   was not expanded.
 2. **Quoted segments** follow the string rules of 3.5. `""` is an empty
    argument.
 3. **Interpolation** `{expr}` evaluates an expression. Inside it the lexer is
@@ -2523,7 +2526,13 @@ The check does not follow calls: a function with an unknown name in its body
 is reported even if nothing calls it.
 
 **Lints** are warnings about code that runs but is almost certainly wrong.
-There are two.
+There are four.
+
+**An unquoted `*` in a command** and **an unquoted `$NAME` in a command**
+(9.2 rule 1) are reported for each word of a command that has a `*`, or a
+`$` followed by a letter or `_`, outside quotes and outside `{...}`. ok
+passes both to the program as text, and a shell would have expanded them.
+Quoting the text is how a script says that it means the text.
 
 **A `\` followed by blanks at the end of a line** (9.2 rule 11) is reported
 when it ends the last word of a command and is not quoted. It looks like a

@@ -1,0 +1,3 @@
+run cat src/*.sh > dist/all.sh
+run cp dist/all.sh $HOME/bin
+run find . -name "*.bak"

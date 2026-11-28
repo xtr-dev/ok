@@ -23,7 +23,7 @@ ok splits a command into arguments by these rules:
 
 - Words are separated by spaces or tabs. Each word is one argument.
 - Quotes group a word. `"two words"` and `'two words'` are one argument each, and `""` is an empty argument. Double quotes allow `{...}` interpolation and single quotes are raw, as in ordinary ok strings.
-- `*`, `?`, `~`, `$` and `[ ]` are ordinary characters. ok does not expand file patterns, `~` or variables, so `run ls *.txt` passes the text `*.txt` to `ls`. Use [`glob`](files.md#finding-files-with-glob) to find files.
+- `*`, `?`, `~`, `$` and `[ ]` are ordinary characters. ok does not expand file patterns, `~` or variables, so `run ls *.txt` passes the text `*.txt` to `ls`. Use [`glob`](files.md#finding-files-with-glob) to find files, and spread the result into the command: `run ls {...glob("*.txt")}`. `ok self check` warns about an unquoted `*` or `$NAME` in a command.
 - A backslash is an ordinary character too, so `C:\tools\x.exe` works as written.
 - A `#` at the start of a word starts a comment. In the middle of a word, as in `http://host/#top`, it is literal.
 - A `\` at the very end of a line continues the command on the next line. A `\` with spaces after it does not, and `ok self check` warns about it.

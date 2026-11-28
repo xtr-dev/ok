@@ -117,6 +117,135 @@ struct Prepared {
     span: Span,
 }
 
+/// A word of a command, as written, that holds an unquoted `*` or `$NAME`.
+/// ok passes both to the program as text (SPEC.md 9.2 rule 1), and a shell
+/// would have expanded them.
+pub(crate) struct BareHit {
+    /// Byte range of the word in the scanned text.
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+    /// The word has an unquoted `*`.
+    pub glob: bool,
+    /// The first unquoted `$NAME` of the word, without the `$`.
+    pub dollar: Option<String>,
+    /// The word has no quotes and no interpolation, so it can be shown
+    /// inside a string literal as it is.
+    plain: bool,
+}
+
+impl BareHit {
+    /// What to write instead of the word with `*`.
+    pub fn glob_fix(&self) -> String {
+        if self.plain && !self.text.contains(['"', '\\']) {
+            format!(
+                "For the matching files write {{...glob(\"{0}\")}}. To pass the text itself, quote it: \"{0}\"",
+                self.text
+            )
+        } else {
+            "For the matching files spread a glob: {...glob(pattern)}. To pass the text itself, quote it".to_string()
+        }
+    }
+}
+
+/// The words of a command's source text that hold an unquoted `*` or
+/// `$NAME`. `text` is the command as written, with or without the leading
+/// `run`. Quoted segments, `{...}` interpolations, the `with {...}` record
+/// and a trailing comment are skipped.
+pub(crate) fn bare_hits(text: &str) -> Vec<BareHit> {
+    let b = text.as_bytes();
+    // The index after the string that opens at `i`.
+    fn skip_string(b: &[u8], mut i: usize) -> usize {
+        let quote = b[i];
+        i += 1;
+        while i < b.len() && b[i] != quote {
+            if quote == b'"' && b[i] == b'\\' {
+                i += 1;
+            } else if quote == b'"' && b[i] == b'{' {
+                i = skip_braces(b, i);
+                continue;
+            }
+            i += 1;
+        }
+        (i + 1).min(b.len())
+    }
+    // The index after the `}` that closes the `{` at `i`.
+    fn skip_braces(b: &[u8], mut i: usize) -> usize {
+        let mut depth = 0usize;
+        while i < b.len() {
+            match b[i] {
+                b'"' | b'\'' => {
+                    i = skip_string(b, i);
+                    continue;
+                }
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return i + 1;
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        i
+    }
+    let mut hits = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].is_ascii_whitespace() || matches!(b[i], b'|' | b'>' | b'<' | b')' | b'}') {
+            i += 1;
+            continue;
+        }
+        if b[i] == b'#' {
+            break;
+        }
+        let start = i;
+        let (mut glob, mut dollar, mut plain) = (false, None, true);
+        while i < b.len()
+            && !b[i].is_ascii_whitespace()
+            && !matches!(b[i], b'|' | b'>' | b'<' | b')' | b'}')
+        {
+            match b[i] {
+                b'"' | b'\'' => {
+                    plain = false;
+                    i = skip_string(b, i);
+                    continue;
+                }
+                b'{' => {
+                    plain = false;
+                    i = skip_braces(b, i);
+                    continue;
+                }
+                b'*' => glob = true,
+                b'$' if dollar.is_none() => {
+                    let name: String = text[i + 1..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                        .collect();
+                    if name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {
+                        dollar = Some(name);
+                    }
+                }
+                _ => {}
+            }
+            i += 1;
+        }
+        if glob || dollar.is_some() {
+            hits.push(BareHit {
+                start,
+                end: i,
+                text: text[start..i].to_string(),
+                glob,
+                dollar,
+                plain,
+            });
+        }
+    }
+    hits
+}
+
 fn cmd_err(span: Span, msg: impl Into<String>) -> OkError {
     OkError::at(ErrKind::Command, span, msg)
 }

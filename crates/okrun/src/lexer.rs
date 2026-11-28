@@ -747,6 +747,12 @@ impl<'a> Lexer<'a> {
                 let len = ch.len_utf8();
                 let help = if ch.is_alphabetic() {
                     Some("identifiers are ASCII letters, digits and `_`".to_string())
+                } else if ch == '$' {
+                    // The first thing a shell user writes.
+                    Some(
+                        "ok has no `$`: write `name` for a variable and `env.NAME` for an environment variable, and `{name}` inside a string or a command"
+                            .to_string(),
+                    )
                 } else {
                     None
                 };

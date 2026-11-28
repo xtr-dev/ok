@@ -1,0 +1,2 @@
+NAME = "greet"
+print(NAME)

@@ -968,6 +968,7 @@ impl Checker<'_> {
             }
             ExprKind::Run(cmd) => {
                 self.backslash_before_blanks(cmd);
+                self.shell_expansions(e.span);
                 walk_children(e, self);
             }
             _ => walk_children(e, self),
@@ -1356,6 +1357,46 @@ impl Checker<'_> {
         self.report(e);
     }
 
+    /// The lints for an unquoted `*` and `$NAME` in a command (SPEC.md 9.2
+    /// rule 1). ok passes both to the program as text. Someone used to a
+    /// shell expects the matching files and the variable's value, and the
+    /// program fails, or runs on the wrong argument, without a word from ok.
+    fn shell_expansions(&mut self, span: Span) {
+        let text = &self.text[span.start as usize..span.end as usize];
+        for hit in crate::command::bare_hits(text) {
+            let at = Span {
+                start: span.start + hit.start as u32,
+                end: span.start + hit.end as u32,
+                ..span
+            };
+            if let Some(name) = &hit.dollar {
+                let e = OkError::at(
+                    ErrKind::Command,
+                    at,
+                    format!("ok does not expand `${name}`: the program gets it as written"),
+                )
+                .with_help(format!(
+                    "Write {{env.{name}}} for the environment variable, or {{{name}}} for an ok variable. To pass the text itself, quote it"
+                ))
+                .as_warning();
+                self.report(e);
+            }
+            if hit.glob {
+                let e = OkError::at(
+                    ErrKind::Command,
+                    at,
+                    format!(
+                        "ok does not expand `*`: the program gets `{}` as written",
+                        hit.text
+                    ),
+                )
+                .with_help(hit.glob_fix())
+                .as_warning();
+                self.report(e);
+            }
+        }
+    }
+
     /// The lint for `write(path, value)` (SPEC.md 12.1): `write` takes the
     /// value first.
     fn swapped_write(&mut self, a: &CallArgs, span: Span) {
@@ -1618,6 +1659,29 @@ mod tests {
         clean("run echo '\\' \n");
         clean("run dir C:\\ x \n");
         clean("run echo a\\ | upper\n");
+    }
+
+    #[test]
+    fn shell_expansions_in_commands_are_warnings() {
+        one(
+            "run cat src/*.sh\n",
+            "warning command: ok does not expand `*`: the program gets `src/*.sh` as written",
+        );
+        one(
+            "run echo $HOME/bin\n",
+            "warning command: ok does not expand `$HOME`",
+        );
+        one(
+            "let d = \"x\"\nrun ls {d}/*.txt > out.txt\n",
+            "ok does not expand `*`",
+        );
+        // Quoted text, interpolation, a `$` that starts no name, and `*`
+        // in the options or a comment are as intended.
+        clean("run find . -name \"*.rs\"\n");
+        clean("run awk '{print $1}' data.txt\n");
+        clean("run echo {glob(\"src/*.sh\")} costs $5\n");
+        clean("run make with {env: {GLOB: \"*\"}} # all of *\n");
+        clean("print(2 * 3)\n");
     }
 
     #[test]

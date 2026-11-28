@@ -1,0 +1,9 @@
+src/*.sh
+error[command]: command failed with exit code 3
+ --> err_command_glob.ok:2:1
+  |
+2 | run ok-fixture exit 3 src/*.sh
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = command: ok-fixture exit 3 "src/*.sh"
+  |
+  = help: ok does not expand `*`, so the program got `src/*.sh` as written. For the matching files write {...glob("src/*.sh")}. To pass the text itself, quote it: "src/*.sh"

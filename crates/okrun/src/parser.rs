@@ -567,6 +567,16 @@ impl Parser {
                     path.push(PlaceSeg::Index(*index));
                     cur = *expr;
                 }
+                // `NAME ?= value`, which Make uses for a default that the
+                // environment can override, parses as `NAME?` assigned to.
+                ExprKind::Catch(inner) if matches!(inner.kind, ExprKind::Ident(_)) => {
+                    let ExprKind::Ident(name) = &inner.kind else {
+                        unreachable!("the guard matched an identifier")
+                    };
+                    return Err(syntax(cur.span, "ok has no `?=`").with_help(format!(
+                        "for an environment variable with a default, write env.get(\"{name}\", \"default\") inside a task or function"
+                    )));
+                }
                 _ => {
                     return Err(
                         syntax(cur.span, "cannot assign to this expression").with_help(
