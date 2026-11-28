@@ -2367,8 +2367,36 @@ content, never its values.
 
 A project is trusted when its current fingerprint has been trusted for the
 same root directory, or that root directory has been trusted with
-`ok trust --dir`. Content trust does not carry over to a copy of the files
-in another directory.
+`ok trust --dir` (directory trust). Content trust does not carry over to a
+copy of the files in another directory.
+
+**Directory trust** is for a project its user writes. Outside a git
+repository it covers the directory whatever its files contain. Inside one,
+it covers the changes made there, and not the project files that a git
+operation brought in:
+
+- ok records, per trusted directory, the fingerprint of the project files
+  (env files are left out), up to 32 fingerprints it accepted there before,
+  and how far git's log of `HEAD` movements (`logs/HEAD` in the
+  repository's git directory) went. `ok trust --dir` records them, and so
+  does the first run of a directory trusted by an older version.
+- A run is accepted when the fingerprint of the project files is one of
+  the recorded ones, or when every line that git added to the log since
+  then is a commit made in this repository (`commit`, `commit (amend)`,
+  `commit (initial)`) or left `HEAD` at the same commit (a new branch). ok
+  then records the new state.
+- Otherwise the project files changed while `HEAD` was moved by a pull,
+  merge, checkout, rebase, reset or another operation, and ok asks (16.3,
+  16.4). Answering `t`, or running `ok trust --dir` again, accepts the
+  files and keeps the directory trusted. The same holds when the log no
+  longer starts with what ok recorded, because git expired old lines.
+
+The log is used, and not the author of a commit, because only programs on
+the user's machine write it. Whoever creates a commit chooses its author.
+A repository without the log file counts as one whose `HEAD` never moved.
+A `.git` file (a worktree, a submodule) names the git directory. The check
+does not cover env files, and it does not notice a file that another
+program writes into the working tree without moving `HEAD`.
 
 ### 16.3 Prompt
 
@@ -2393,6 +2421,11 @@ trusted, the first line reads `The project files changed since you trusted
 them.` and a `[d]iff` choice shows a unified diff against the trusted copy.
 `t` records trust and runs; `n` exits with code 1.
 
+In a directory with directory trust whose project files arrived through
+git (16.2), the first line reads `The project files changed after a pull,
+merge, checkout, rebase or reset.`, the diff is against the files ok last
+accepted there, and `t` accepts them and keeps the directory trusted.
+
 ### 16.4 Non-interactive use
 
 `--trust` or `OK_TRUST=1` runs without prompting and without recording trust.
@@ -2410,13 +2443,16 @@ other than the one the user meant. If an earlier version of this root was
 trusted, the message is `the project files changed since you trusted them`
 and a second note lists the files whose content differs from the trusted
 copy (`= note: changed: .ok/db.ok, .ok/ok.ok`), in place of the prompt's diff.
+For a directory with directory trust whose project files arrived through
+git (16.2), the message is `the project files changed after a pull, merge,
+checkout, rebase or reset`, and the help says to run `ok trust --dir` again.
 
 ### 16.5 Commands and store
 
 ```
 ok trust [DIR]            trust the current content of the project at DIR (default: discovered),
                           with the env files of `--env NAME` if given
-ok trust --dir [DIR]      trust the directory, whatever its content (for your own projects)
+ok trust --dir [DIR]      trust the directory for the changes you make there (for your own projects)
 ok trust --list           list trusted directories and fingerprints
 ok untrust [DIR]          remove trust for the project at DIR
 ```
@@ -2426,7 +2462,8 @@ Linux (or `$XDG_CONFIG_HOME/ok/`), `~/Library/Application Support/ok/` on
 macOS, `%APPDATA%\ok\` on Windows. `OK_CONFIG_DIR` overrides the location
 (tests use it to get an empty store). `ok untrust` removes every entry for
 the project's root, content and directory trust alike. The store holds
-`trust.json` (entries of root, fingerprint or directory mode, and time) and
+`trust.json` (entries of root, fingerprint or directory mode, and time; for
+directory trust also the record of 16.2) and
 `snapshots/<fingerprint>/`, a copy of each trusted version used for diffs
 (for env files, only their variable names, 16.2). Writes are atomic, and a
 change is made under a lock file (`trust.json.lock`) after reading the store

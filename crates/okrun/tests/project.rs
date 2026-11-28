@@ -1112,6 +1112,99 @@ fn the_trust_store_is_private_to_the_user() {
     assert_eq!(mode(&snap.join("ok.ok")), 0o600);
 }
 
+/// Directory trust in a git repository covers the user's own changes.
+/// Files that changed while git moved `HEAD` by a pull, merge, checkout,
+/// rebase or reset came from elsewhere and are reviewed once. The test
+/// writes git's log of `HEAD` movements itself, so it needs no git.
+#[test]
+fn directory_trust_asks_again_after_files_arrive_through_git() {
+    let task = |text: &str| format!("task a {{\n  print(\"{text}\")\n}}\n");
+    let p = Proj::new("dir-trust-git", &[("ok.ok", &task("one"))]);
+    let log = p.dir.join(".git/logs/HEAD");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let moved = |message: &str| {
+        use std::io::Write;
+        // `git checkout -b` leaves `HEAD` at the same commit.
+        let new = if message.contains("new branch") {
+            "0"
+        } else {
+            "1"
+        };
+        let line = format!(
+            "{} {} A U Thor <a@example.com> 1700000000 +0000\t{message}\n",
+            "0".repeat(40),
+            new.repeat(40)
+        );
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .unwrap()
+            .write_all(line.as_bytes())
+            .unwrap();
+    };
+    moved("commit (initial): start");
+    assert!(p.run(&["trust", "--dir"]).status.success());
+    let runs = |want: &str| {
+        let o = p.run(&["a"]);
+        assert_eq!((out(&o).as_str(), err(&o).as_str()), (want, ""));
+    };
+    runs("one\n");
+
+    // The user's own edits, with or without a commit.
+    p.write("ok.ok", &task("two"));
+    runs("two\n");
+    p.write("ok.ok", &task("three"));
+    moved("commit: my change");
+    runs("three\n");
+
+    // A new branch at the same commit, then an edit on it.
+    moved("checkout: moving from main to new branch");
+    p.write("ok.ok", &task("three b"));
+    runs("three b\n");
+    p.write("ok.ok", &task("three"));
+    runs("three\n");
+
+    // A pull that leaves the project files alone changes nothing, also
+    // for an edit made after it.
+    moved("pull: Fast-forward");
+    runs("three\n");
+    p.write("ok.ok", &task("four"));
+    runs("four\n");
+
+    // A pull that changes them is refused without a terminal.
+    moved("pull: Fast-forward");
+    p.write("ok.ok", &task("theirs"));
+    let o = p.run(&["a"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert_eq!(out(&o), "");
+    let e = err(&o);
+    assert!(
+        e.starts_with("error[trust]: the project files changed after a pull, merge, checkout, rebase or reset\n"),
+        "{e}"
+    );
+    assert!(e.contains("= note: changed: ok.ok\n"), "{e}");
+    assert!(e.contains("run `ok trust --dir` again"), "{e}");
+    // It stays refused until the user accepts the directory again.
+    assert_eq!(p.run(&["a"]).status.code(), Some(1));
+    assert!(p.run(&["trust", "--dir"]).status.success());
+    runs("theirs\n");
+
+    // Going back to content that ran here before is not asked about.
+    moved("checkout: moving from main to older");
+    p.write("ok.ok", &task("four"));
+    runs("four\n");
+
+    // Switching to a branch with content ok has not seen here is.
+    moved("checkout: moving from older to feature");
+    p.write("ok.ok", &task("branch"));
+    assert_eq!(p.run(&["a"]).status.code(), Some(1));
+
+    // Outside a git repository, directory trust is as before.
+    std::fs::remove_dir_all(p.dir.join(".git")).unwrap();
+    runs("branch\n");
+}
+
 #[test]
 fn trusting_projects_at_the_same_time_keeps_every_entry() {
     let projects: Vec<Proj> = (0..6)

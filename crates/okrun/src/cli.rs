@@ -60,7 +60,7 @@ ok trust: manage which projects may run tasks
 
 Usage:
   ok trust [DIR]          trust the current content of the project at DIR (default: discovered)
-  ok trust --dir [DIR]    trust the directory, whatever its content (for your own projects)
+  ok trust --dir [DIR]    trust the directory for the changes you make there (for your own projects)
   ok trust --list         list trusted directories and fingerprints
   ok untrust [DIR]        remove trust for the project at DIR
 ";

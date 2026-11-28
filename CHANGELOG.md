@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Directory trust (`ok trust --dir`) no longer covers project files that git brings in.** In a git repository, ok asks once when the project files changed and git moved `HEAD` by a pull, merge, checkout, rebase or reset since the last run. Your own edits and commits, a new branch, a pull that leaves the project files alone, and a switch back to files that already ran there do not ask. Answer `t` at the prompt, or run `ok trust --dir` again, to accept the files, and the directory stays trusted. Without a terminal such a run fails with a `trust` error, so a script that relies on directory trust after `git pull` needs `OK_TRUST=1` or `--trust`. Outside a git repository nothing changes.
+
 ### Added
 
 - `ok self check` warns about an unquoted `*` and an unquoted `$NAME` in a command, as in `run cat src/*.sh` and `run cp app $HOME/bin`. ok passes both to the program as text, where a shell would expand them. The warning shows what to write: `{...glob("src/*.sh")}` and `{env.HOME}`. Quote the text to pass it as it is.

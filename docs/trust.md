@@ -43,7 +43,22 @@ Trust belongs to the directory it was given in. ok asks again about the same fil
 
 ok remembers each version that you approve. When you switch back to a branch whose project files you trusted before, ok runs its tasks without asking.
 
-In a project of your own, where you are the one who changes the files, you can trust the directory instead of one fingerprint with `ok trust --dir`. ok then does not ask again for that directory, whatever its files contain.
+In a project of your own, where you are the one who changes the files, you can trust the directory instead of one fingerprint with `ok trust --dir`. ok then does not ask again when you edit the files.
+
+In a git repository, directory trust covers your own changes, and not files that git brought in. When the project files changed and git moved `HEAD` by a pull, merge, checkout, rebase or reset since ok last ran there, ok asks once and shows the diff:
+
+```text
+The project files changed after a pull, merge, checkout, rebase or reset.
+```
+
+Answer `t` to accept the files. The directory stays trusted, and your next edits run without a question. ok does not ask in these cases:
+
+- You edited the files, with or without committing them.
+- You made a new branch and edited the files on it.
+- The pull or merge did not change a project file.
+- You switched back to files that ok already ran in this directory.
+
+ok decides this from git's own log of what happened in your repository (`.git/logs/HEAD`), which only programs on your machine write. It does not look at the author of a commit, because whoever creates a commit chooses that name. Outside a git repository, directory trust covers the directory whatever its files contain.
 
 ## The prompt
 
@@ -121,7 +136,7 @@ trusted /home/you/src/myapp
 | Command | What it does |
 |---|---|
 | `ok trust [DIR]` | Trusts the current content of the project. |
-| `ok trust --dir [DIR]` | Trusts the directory, whatever its content. For your own projects. |
+| `ok trust --dir [DIR]` | Trusts the directory for the changes you make there. For your own projects. Run it again to accept files that git brought in. |
 | `ok trust --list` | Lists the trusted roots, each with its fingerprint or its directory trust and the time you approved it. |
 | `ok untrust [DIR]` | Removes every entry for the project root: its fingerprints and its directory trust. |
 

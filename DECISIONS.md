@@ -1082,3 +1082,15 @@ The project owners decided that a project can keep everything in a hidden `.ok/`
 ## 2026-11-28 (`\` followed by blanks)
 
 **A `\` with spaces or tabs after it stays an argument, and `ok self check` warns about it.** In `run cargo build \ ` with `--release` on the next line, the command runs without `--release` and with `\` as an argument, and the cause is invisible in an editor. Making such a `\` a continuation, or an error, was tried and dropped. The formatter must be able to write every program that parses, it copies command text byte for byte, and it breaks lines after commands (before a `|`, and before the `}` of a block). For a command whose last word ends in `\`, as in `if x { run dir C:\ }`, a blank after the `\` is the only way to write that line break without changing the command. So the lexer rule stays as it was, and the mistake is reported as a lint, which a quoted `"\\"` silences.
+
+## 2026-11-28 (directory trust and git)
+
+Requested by Bas: `ok self init` now points at `ok trust --dir`, so directory trust should not also accept what a later `git pull` brings in.
+
+**Directory trust asks again when the project files changed and git moved `HEAD` by something other than a local commit.** The first idea was to ask after commits by other authors. The author of a commit is text that the person who creates the commit chooses, so a hostile contributor would write the user's name. Git's log of `HEAD` movements (`logs/HEAD`) is written only on the user's machine, and it says how each change arrived: `commit` for work done there, and `pull`, `merge`, `checkout`, `rebase`, `reset` for the rest. ok reads that file itself and does not run `git`, so the check works without git on `PATH` and adds no dependency.
+
+**What keeps it from asking too often.** A movement that leaves `HEAD` at the same commit (`git checkout -b`) is harmless. A pull that leaves the project files alone moves the recorded position forward without a question. Up to 32 fingerprints that ran in the directory are remembered, so switching back to a branch, or merging one's own branch, is silent. What remains is a first switch to a branch whose project files differ and a rebase onto pulled changes that touch them, where a question is right.
+
+**It errs toward asking.** When git has expired the lines ok recorded, nothing is known about the time in between, and ok asks. A `HEAD` movement together with an edit of the user's own also asks, with a diff that shows both. A file that another program writes into the working tree without moving `HEAD` is not noticed; that was already true of directory trust, and content trust is the mode for someone who needs every change reviewed.
+
+**Env files are not part of the check.** They differ per `--env NAME`, are usually not in git, and directory trust never reviewed them.

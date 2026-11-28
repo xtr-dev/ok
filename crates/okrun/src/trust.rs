@@ -156,11 +156,50 @@ struct Entry {
     /// The project root, as `/`-separated display text.
     root: String,
     /// `"content"`: trusted with exactly `fingerprint`. `"dir"`: trusted
-    /// whatever its content (`ok trust --dir`), with no fingerprint.
+    /// for the changes its user makes (`ok trust --dir`), with no
+    /// fingerprint; see [`Seen`] for what happens in a git repository.
     mode: String,
     fingerprint: Option<String>,
     /// When trust was given, in local time. Only `ok trust --list` shows it.
     at: String,
+    /// For a `"dir"` entry in a git repository: what the directory held
+    /// when ok last accepted it (SPEC.md 16.2). `None` until the first run.
+    seen: Option<Seen>,
+}
+
+/// The state of a directory-trusted project when ok last accepted it.
+#[derive(Clone, PartialEq)]
+struct Seen {
+    /// Fingerprint of the project files alone. Env files are left out:
+    /// they differ per `--env NAME`, and directory trust has never
+    /// covered their content.
+    code: String,
+    /// How far git's log of `HEAD` movements went.
+    log: LogPos,
+    /// Fingerprints accepted before `code`, oldest first, at most
+    /// [`KNOWN_VERSIONS`]. Content the user already ran here is not asked
+    /// about again, so going back to a branch is silent.
+    known: Vec<String>,
+}
+
+/// How many earlier versions of a directory-trusted project are remembered.
+const KNOWN_VERSIONS: usize = 32;
+
+impl Seen {
+    /// The state after accepting `code` at `log`, following `earlier`.
+    fn next(earlier: Option<&Seen>, code: String, log: LogPos) -> Seen {
+        let mut known: Vec<String> = earlier
+            .map(|s| s.known.iter().chain([&s.code]).cloned().collect())
+            .unwrap_or_default();
+        known.retain(|k| *k != code);
+        let extra = known.len().saturating_sub(KNOWN_VERSIONS);
+        known.drain(..extra);
+        Seen { code, log, known }
+    }
+
+    fn accepted(&self, code: &str) -> bool {
+        self.code == code || self.known.iter().any(|k| k == code)
+    }
 }
 
 struct Store {
@@ -211,6 +250,22 @@ fn read_entries(dir: &Path) -> Result<Vec<Entry>, OkError> {
                 mode,
                 fingerprint: s("fingerprint"),
                 at: s("at").unwrap_or_default(),
+                seen: e.get("seen").and_then(|g| {
+                    Some(Seen {
+                        code: g.get("code")?.as_str()?.to_string(),
+                        log: LogPos {
+                            len: g.get("log_len")?.as_u64()?,
+                            last: g.get("log_last")?.as_str()?.to_string(),
+                        },
+                        known: g
+                            .get("known")
+                            .and_then(|k| k.as_array())
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|k| k.as_str().map(str::to_string))
+                            .collect(),
+                    })
+                }),
             });
         }
     }
@@ -354,6 +409,17 @@ impl Store {
                     m.insert("fingerprint".into(), f.clone().into());
                 }
                 m.insert("at".into(), e.at.clone().into());
+                if let Some(seen) = &e.seen {
+                    m.insert(
+                        "seen".into(),
+                        serde_json::json!({
+                            "code": seen.code,
+                            "log_len": seen.log.len,
+                            "log_last": seen.log.last,
+                            "known": seen.known,
+                        }),
+                    );
+                }
                 serde_json::Value::Object(m)
             })
             .collect();
@@ -413,15 +479,34 @@ impl Store {
         Ok(())
     }
 
-    /// Whether `root` is trusted with this fingerprint. Content trust
-    /// belongs to the root it was given for: the same files elsewhere (a
-    /// copy next to different env files, another checkout) are asked
+    /// Whether `root` is trusted with exactly this fingerprint. Content
+    /// trust belongs to the root it was given for: the same files elsewhere
+    /// (a copy next to different env files, another checkout) are asked
     /// about again.
-    fn is_trusted(&self, root: &str, fp: &str) -> bool {
-        self.entries.iter().any(|e| {
-            e.root == root
-                && (e.mode == "dir"
-                    || (e.mode == "content" && e.fingerprint.as_deref() == Some(fp)))
+    fn is_content_trusted(&self, root: &str, fp: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.root == root && e.mode == "content" && e.fingerprint.as_deref() == Some(fp))
+    }
+
+    /// The directory trust of `root` (`ok trust --dir`), if it has one.
+    fn dir_entry(&self, root: &str) -> Option<&Entry> {
+        self.entries
+            .iter()
+            .find(|e| e.root == root && e.mode == "dir")
+    }
+
+    /// Record what a directory-trusted `root` holds now, with a snapshot
+    /// for a later diff. Does nothing when the entry is gone.
+    fn record_seen(&mut self, root: &str, seen: Seen, inputs: &Inputs) -> Result<(), OkError> {
+        self.snapshot(&seen.code, inputs)?;
+        self.update(|entries| {
+            for e in entries
+                .iter_mut()
+                .filter(|e| e.root == root && e.mode == "dir")
+            {
+                e.seen = Some(seen.clone());
+            }
         })
     }
 
@@ -446,8 +531,102 @@ impl Store {
                 mode: mode.to_string(),
                 fingerprint: fp,
                 at,
+                seen: None,
             });
         })
+    }
+}
+
+/// A position in git's log of `HEAD` movements (`.git/logs/HEAD`): the
+/// length of the log in bytes and the SHA-256 of its last line. The hash
+/// shows whether the log still starts with what was there, because git
+/// drops old lines when it expires the log.
+#[derive(Clone, PartialEq, Default)]
+struct LogPos {
+    len: u64,
+    last: String,
+}
+
+/// Git's log of `HEAD` movements for the repository that holds a project
+/// (SPEC.md 16.2). Git appends a line for every commit, pull, merge,
+/// checkout, rebase and reset, and only programs on this machine write it:
+/// nothing a remote sends can add or remove a line. That makes it the one
+/// record of whether project files arrived from elsewhere. The author of a
+/// commit cannot serve, since whoever makes a commit chooses that text.
+struct HeadLog {
+    /// The complete lines of the log. Empty when the file does not exist,
+    /// as in a repository without commits.
+    bytes: Vec<u8>,
+}
+
+impl HeadLog {
+    /// The log of the repository that contains `root`, or `None` when
+    /// `root` is not in a git repository. A `.git` file, as a worktree and
+    /// a submodule have, names the directory that holds the log.
+    fn find(root: &Path) -> Option<HeadLog> {
+        let git_dir = root.ancestors().find_map(|dir| {
+            let dot_git = dir.join(".git");
+            if dot_git.is_dir() {
+                return Some(dot_git);
+            }
+            let text = std::fs::read_to_string(&dot_git).ok()?;
+            let target = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
+            Some(dir.join(target))
+        })?;
+        let mut bytes = std::fs::read(git_dir.join("logs").join("HEAD")).unwrap_or_default();
+        // A line that git is still writing does not count yet.
+        let complete = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
+        bytes.truncate(complete);
+        Some(HeadLog { bytes })
+    }
+
+    fn position(&self) -> LogPos {
+        Self::position_of(&self.bytes)
+    }
+
+    fn position_of(bytes: &[u8]) -> LogPos {
+        let last = bytes
+            .strip_suffix(b"\n")
+            .map(|b| b.rsplit(|c| *c == b'\n').next().unwrap_or_default())
+            .map(|line| hex::encode(sha2::Sha256::digest(line)))
+            .unwrap_or_default();
+        LogPos {
+            len: bytes.len() as u64,
+            last,
+        }
+    }
+
+    /// Whether every `HEAD` movement after `pos` is a commit made here, or
+    /// left `HEAD` at the same commit. `false` for a pull, merge, checkout, rebase, reset or any other
+    /// movement, which can all bring in files that someone else wrote, and
+    /// `false` when the log no longer starts with what `pos` saw, in which
+    /// case nothing is known about the time in between.
+    fn only_local_commits_since(&self, pos: &LogPos) -> bool {
+        let Some(old) = self.bytes.get(..pos.len as usize) else {
+            return false;
+        };
+        if Self::position_of(old) != *pos {
+            return false;
+        }
+        self.bytes[pos.len as usize..]
+            .split(|b| *b == b'\n')
+            .filter(|line| !line.is_empty())
+            .all(|line| {
+                // `OLD NEW NAME <EMAIL> TIME ZONE<tab>MESSAGE`
+                let mut ids = line.split(|b| *b == b' ');
+                if let (Some(old), Some(new)) = (ids.next(), ids.next())
+                    && old == new
+                {
+                    // `HEAD` names the same commit as before, as after
+                    // `git checkout -b`: no file changed.
+                    return true;
+                }
+                let message = line.splitn(2, |b| *b == b'\t').nth(1).unwrap_or_default();
+                // `commit (merge):` concludes a merge, so it is not listed.
+                [&b"commit: "[..], b"commit (amend): ", b"commit (initial): "]
+                    .iter()
+                    .any(|local| message.starts_with(local))
+            })
     }
 }
 
@@ -477,18 +656,57 @@ pub fn ensure_trusted(project: &Project, skip: bool, env: Option<&str>) -> R<()>
     let root = root_key(project);
     let inputs = Inputs::of(project, env)?;
     let fp = inputs.fingerprint();
-    if store.is_trusted(&root, &fp) {
+    if store.is_content_trusted(&root, &fp) {
         return Ok(());
     }
-    let previous = store
-        .previous(&root)
-        .filter(|p| store.snapshot_dir(p).is_dir());
+    // Directory trust: accepted as it is, unless the project files changed
+    // and git moved `HEAD` by something other than a commit made here.
+    let mut arrived: Option<Seen> = None;
+    if let Some(entry) = store.dir_entry(&root) {
+        let Some(log) = HeadLog::find(&project.root) else {
+            return Ok(());
+        };
+        let code = fingerprint(&inputs.code);
+        let accept = match &entry.seen {
+            // The first run after `ok trust --dir` sets the baseline.
+            None => true,
+            Some(seen) => seen.accepted(&code) || log.only_local_commits_since(&seen.log),
+        };
+        let now = Seen::next(entry.seen.as_ref(), code, log.position());
+        if accept {
+            if entry.seen.as_ref() != Some(&now) {
+                // Failing to record (a read-only store) must not stop a
+                // run that is trusted. The next run decides again from the
+                // older record, which can only ask more often.
+                let _ = store.record_seen(&root, now, &inputs);
+            }
+            return Ok(());
+        }
+        arrived = Some(now);
+    }
+    let previous = match &arrived {
+        Some(_) => store
+            .dir_entry(&root)
+            .and_then(|e| e.seen.as_ref())
+            .map(|s| s.code.clone()),
+        None => store.previous(&root),
+    }
+    .filter(|p| store.snapshot_dir(p).is_dir());
     if !std::io::stdin().is_terminal() {
-        return Err(not_trusted(&store, &root, previous.as_deref(), &inputs).into());
+        return Err(not_trusted(
+            &store,
+            &root,
+            previous.as_deref(),
+            &inputs,
+            arrived.is_some(),
+        )
+        .into());
     }
     let names = inputs.names();
     let mut err = std::io::stderr();
-    let headline = if previous.is_some() {
+    let headline = if arrived.is_some() {
+        "The project files changed after a pull, merge, checkout, rebase or reset."
+    } else if previous.is_some() {
         "The project files changed since you trusted them."
     } else {
         "This project is not trusted yet."
@@ -526,7 +744,11 @@ pub fn ensure_trusted(project: &Project, skip: bool, env: Option<&str>) -> R<()>
                 let _ = write!(err, "{}", diff_project(&store, old, &inputs));
             }
             "t" | "trust" | "y" | "yes" => {
-                now_trusting(&mut store, &root, &fp, &inputs)?;
+                match arrived {
+                    // The directory stays trusted, from this content on.
+                    Some(now) => store.record_seen(&root, now, &inputs)?,
+                    None => now_trusting(&mut store, &root, &fp, &inputs)?,
+                }
                 return Ok(());
             }
             "n" | "no" | "" => {
@@ -551,9 +773,37 @@ fn view_text(text: &str) -> String {
 /// The refusal to run without a terminal (SPEC.md 16.4). When an earlier
 /// version of the root was trusted, the error says the files changed and
 /// names them, standing in for the prompt's diff.
-fn not_trusted(store: &Store, root: &str, previous: Option<&str>, inputs: &Inputs) -> OkError {
-    let help = "review the files, then run `ok trust`; in CI set OK_TRUST=1 or pass --trust";
+fn not_trusted(
+    store: &Store,
+    root: &str,
+    previous: Option<&str>,
+    inputs: &Inputs,
+    arrived: bool,
+) -> OkError {
+    let help = if arrived {
+        "review the files, then run `ok trust --dir` again; in CI set OK_TRUST=1 or pass --trust"
+    } else {
+        "review the files, then run `ok trust`; in CI set OK_TRUST=1 or pass --trust"
+    };
     let at = format!("the project is at {root}");
+    if arrived {
+        let mut e = OkError::new(
+            ErrKind::Trust,
+            "the project files changed after a pull, merge, checkout, rebase or reset",
+        )
+        .with_note(at)
+        .with_note("the directory is trusted for changes made here, and these came with a git operation other than a commit");
+        let changed: Vec<String> = previous
+            .map(|fp| changed_files(store, fp, inputs))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(rel, _, _)| rel)
+            .collect();
+        if !changed.is_empty() {
+            e = e.with_note(format!("changed: {}", changed.join(", ")));
+        }
+        return e.with_help(help);
+    }
     match previous {
         Some(fp) => {
             let changed: Vec<String> = changed_files(store, fp, inputs)
@@ -758,7 +1008,7 @@ pub fn command(
         for e in &store.entries {
             match e.mode.as_str() {
                 "dir" => println!(
-                    "{}  directory, any content  ({})",
+                    "{}  directory, your own changes  ({})",
                     terminal_safe_line(&e.root),
                     e.at
                 ),
@@ -804,9 +1054,20 @@ pub fn command(
         return Ok(());
     }
     if dir_mode {
+        let earlier = store.dir_entry(&key).and_then(|e| e.seen.clone());
         store.add(&key, "dir", None)?;
+        // In a git repository, what the directory holds now is what the
+        // user accepts. A project that does not load is recorded without
+        // it, and its first run sets the baseline.
+        if let Some(log) = HeadLog::find(&root)
+            && let Ok(project) = interp.load_project(&root)
+            && let Ok(inputs) = Inputs::of(&project, env)
+        {
+            let seen = Seen::next(earlier.as_ref(), fingerprint(&inputs.code), log.position());
+            store.record_seen(&key, seen, &inputs)?;
+        }
         println!(
-            "trusting {} whatever its content (for your own projects)",
+            "trusting {} for the changes you make there (for your own projects)",
             terminal_safe_line(&key)
         );
         return Ok(());
@@ -856,6 +1117,58 @@ mod tests {
         let shown = view_text(&read_text(&dir.join("ok.ok")));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(shown, "a\\u{202e}b\tc\n");
+    }
+
+    #[test]
+    fn head_log_tells_local_commits_from_other_movements() {
+        let line = |msg: &str| {
+            format!(
+                "{} {} A U Thor <a@example.com> 1700000000 +0000\t{msg}\n",
+                "0".repeat(40),
+                "1".repeat(40)
+            )
+        };
+        let log = |text: String| HeadLog {
+            bytes: text.into_bytes(),
+        };
+        let start = log(line("commit (initial): first"));
+        let pos = start.position();
+        assert!(start.only_local_commits_since(&pos), "nothing happened");
+
+        let local = log(line("commit (initial): first")
+            + &line("commit: second")
+            + &line("commit (amend): second"));
+        assert!(local.only_local_commits_since(&pos));
+        assert!(
+            local.only_local_commits_since(&LogPos::default()),
+            "from an empty log"
+        );
+
+        for other in [
+            "pull: Fast-forward",
+            "merge origin/main: Fast-forward",
+            "checkout: moving from main to feature",
+            "rebase (finish): returning to refs/heads/main",
+            "reset: moving to HEAD~1",
+            "commit (merge): Merge branch 'feature'",
+            "cherry-pick: fix",
+        ] {
+            let moved = log(line("commit (initial): first") + &line("commit: mine") + &line(other));
+            assert!(!moved.only_local_commits_since(&pos), "{other}");
+        }
+        // A new branch at the same commit moves no file.
+        let branch = format!(
+            "{0} {0} A U Thor <a@example.com> 1700000000 +0000\tcheckout: moving from main to topic\n",
+            "1".repeat(40)
+        );
+        let branched =
+            log(line("commit (initial): first") + &branch + &line("commit: on the branch"));
+        assert!(branched.only_local_commits_since(&pos));
+        // Git expired the old lines: the log no longer starts the same.
+        let expired = log(line("commit: later") + &line("commit: latest"));
+        assert!(!expired.only_local_commits_since(&pos));
+        let shorter = log(String::new());
+        assert!(!shorter.only_local_commits_since(&pos));
     }
 
     #[test]
