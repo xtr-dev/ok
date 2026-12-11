@@ -211,6 +211,11 @@ test --workspace` and review the diff.
   tests, so a guide page that no longer matches ok fails `cargo test`.
 - Comments explain purpose and reasoning so they make sense without the
   conversation that produced them.
+- A release commit (`chore: release X`) changes the version in
+  `Cargo.toml` (then `Cargo.lock` and `THIRD_PARTY.md`), `SPEC.md`,
+  `CHANGELOG.md`, `CLAUDE.md`, `site/index.html`, `docs/index.md`,
+  `docs/tools.md` and `README.md` (the `ok --version` output, the
+  `OK_VERSION` example, the image tags and the version under Limits).
 - Do not hard-wrap `CHANGELOG.md`: write each paragraph and each bullet on
   one line. `release.yml` copies a version's section verbatim into the
   GitHub release notes, and GitHub renders every newline there as a line
