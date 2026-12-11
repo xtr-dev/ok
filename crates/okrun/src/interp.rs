@@ -507,7 +507,10 @@ impl Interp {
             return false;
         }
         if self.run_opts.trace {
-            eprintln!("+ {what}");
+            eprintln!(
+                "{}",
+                crate::error::Paint::stderr().dim(&format!("+ {what}"))
+            );
         }
         true
     }

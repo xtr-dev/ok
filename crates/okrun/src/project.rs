@@ -207,8 +207,12 @@ pub fn quiet_deprecations() {
 /// deprecated `ok/` directory (SPEC.md 15.1).
 fn warn_old_ok_dir() {
     if !OLD_DIR_WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        let p = crate::error::Paint::stderr();
         eprintln!(
-            "warning: ok/ is deprecated: namespaces now live in .ok/\n  = help: run `ok self promote` to move them; that also frees the name ok for the ./ok wrapper"
+            "{}{}\n  = {} run `ok self promote` to move them; that also frees the name ok for the ./ok wrapper",
+            p.warning("warning"),
+            p.bold(": ok/ is deprecated: namespaces now live in .ok/"),
+            p.help("help:")
         );
     }
 }
@@ -888,24 +892,55 @@ impl Project {
             .unwrap_or_else(|| "project".into())
     }
 
-    /// The task listing (SPEC.md 15.9).
+    /// The task listing (SPEC.md 15.9), as plain text.
     pub fn listing(&self, all: bool, only_ns: Option<&str>) -> String {
+        self.listing_styled(all, only_ns, &crate::error::Paint::off())
+    }
+
+    /// The task listing with `paint`'s styles: headings bold, the root
+    /// path dim, task names coloured.
+    pub(crate) fn listing_styled(
+        &self,
+        all: bool,
+        only_ns: Option<&str>,
+        paint: &crate::error::Paint,
+    ) -> String {
+        // The listing needs no trust, so doc comments and directory names
+        // of a fresh clone must not reach the terminal raw. Each piece is
+        // made safe before it is styled, since escaping the finished text
+        // would escape the styles too.
+        let safe = |s: &str| crate::error::terminal_safe_line(s).into_owned();
         let visible = |t: &&Task| all || !t.decl.hidden;
         let width = self
             .tasks
             .iter()
             .filter(visible)
-            .map(|t| t.name.chars().count())
+            .map(|t| safe(&t.name).chars().count())
             .max()
             .unwrap_or(0)
             .max(10)
             + 3;
+        // One task line. The name is padded before it is styled, so that
+        // the style codes do not count toward the column width.
+        let line = |t: &Task| {
+            let name = safe(&t.name);
+            let summary = safe(&t.summary());
+            if summary.is_empty() {
+                format!("  {}\n", paint.name(&name))
+            } else {
+                let pad = " ".repeat(width.saturating_sub(name.chars().count()));
+                format!("  {}{pad}{summary}\n", paint.name(&name))
+            }
+        };
         let mut out = String::new();
         if only_ns.is_none() {
             out.push_str(&format!(
-                "{} ({})\n",
-                self.display_name(),
-                OkPath::from_native(&self.root).display()
+                "{} {}\n",
+                paint.bold(&safe(&self.display_name())),
+                paint.dim(&format!(
+                    "({})",
+                    safe(&OkPath::from_native(&self.root).display())
+                ))
             ));
             let root_tasks: Vec<&Task> = self
                 .tasks
@@ -917,8 +952,7 @@ impl Project {
                 out.push('\n');
             }
             for t in root_tasks {
-                out.push_str(format!("  {:<width$}{}\n", t.name, t.summary()).trim_end());
-                out.push('\n');
+                out.push_str(&line(t));
             }
         }
         for ns in &self.namespaces {
@@ -934,21 +968,18 @@ impl Project {
             if ts.is_empty() {
                 continue;
             }
-            out.push_str(&format!("\n{ns}\n"));
+            out.push_str(&format!("\n{}\n", paint.bold(&safe(ns))));
             for t in ts {
-                out.push_str(format!("  {:<width$}{}", t.name, t.summary()).trim_end());
-                out.push('\n');
+                out.push_str(&line(t));
             }
         }
         if self.tasks.iter().filter(visible).count() == 0 {
             out.push_str(&format!(
                 "\n  no tasks yet: add one to {}, like\n\n    # Say hello\n    task hello {{\n      print(\"hello\")\n    }}\n",
-                self.files[0].rel
+                safe(&self.files[0].rel)
             ));
         }
-        // The listing needs no trust, so doc comments and directory names
-        // of a fresh clone must not reach the terminal raw.
-        crate::error::terminal_safe(&out).into_owned()
+        out
     }
 
     /// Completion candidates for the words after `ok` (SPEC.md 17).
@@ -1040,7 +1071,10 @@ impl Interp {
     /// options, starting with the task or namespace name.
     pub fn run_task(&mut self, project: &Project, args: &[String], opts: &TaskOpts) -> R<Value> {
         let Some(first) = args.first() else {
-            print!("{}", project.listing(opts.all, None));
+            print!(
+                "{}",
+                project.listing_styled(opts.all, None, &crate::error::Paint::stdout())
+            );
             return Ok(Value::Null);
         };
         let (ti, rest) = if let Some(ti) = project.find(None, first) {
@@ -1048,7 +1082,12 @@ impl Interp {
         } else if project.namespaces.contains(first) {
             match args.get(1) {
                 None => {
-                    print!("{}", project.listing(opts.all, Some(first)).trim_start());
+                    print!(
+                        "{}",
+                        project
+                            .listing_styled(opts.all, Some(first), &crate::error::Paint::stdout())
+                            .trim_start()
+                    );
                     return Ok(Value::Null);
                 }
                 Some(name) => match project.find(Some(first), name) {
@@ -1240,7 +1279,10 @@ impl Interp {
         })?;
         self.set_global("cwd", Value::path(OkPath::from_native(run_dir)));
         if check && self.up_to_date(t, &scopes[&t.file], run_dir)? {
-            eprintln!("{}: up to date", t.qualified());
+            eprintln!(
+                "{}",
+                crate::error::Paint::stderr().dim(&format!("{}: up to date", t.qualified()))
+            );
             return Ok(());
         }
         // The task named on the command line is called with its own name

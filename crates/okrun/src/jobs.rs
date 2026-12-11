@@ -355,7 +355,10 @@ impl Interp {
         let t = &project.tasks[inst.task];
         let run_dir = &project.files[t.file].run_dir;
         if !opts.force && self.up_to_date(t, &scopes[&t.file], run_dir)? {
-            eprintln!("{}: up to date", inst.label);
+            eprintln!(
+                "{}",
+                crate::error::Paint::stderr().dim(&format!("{}: up to date", inst.label))
+            );
             return Ok(false);
         }
         let prefix = format!("{:<width$} | ", inst.label);
@@ -442,10 +445,15 @@ impl Interp {
         let out = child.stdout.take();
         let err = child.stderr.take();
         std::thread::spawn(move || {
-            let p = prefix.clone();
+            // Each task keeps one colour for its prefix, so that the lines
+            // of parallel tasks are easy to tell apart. The two streams
+            // are styled separately, since one may go to a file.
+            let styled =
+                |paint: crate::error::Paint| format!("{} ", paint.nth(i, prefix.trim_end()));
+            let p = styled(crate::error::Paint::stdout());
             let out_thread = out.map(|o| std::thread::spawn(move || forward(o, &p, false)));
             let err_thread = err.map(|e| {
-                let p = prefix.clone();
+                let p = styled(crate::error::Paint::stderr());
                 std::thread::spawn(move || forward(e, &p, true))
             });
             let code = child

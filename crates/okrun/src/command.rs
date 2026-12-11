@@ -614,7 +614,10 @@ impl Interp {
             });
         }
         if self.run_opts.trace {
-            eprintln!("+ {cwd_note}{line}{redirect_note}");
+            eprintln!(
+                "{}",
+                crate::error::Paint::stderr().dim(&format!("+ {cwd_note}{line}{redirect_note}"))
+            );
         }
         // WASI has no way to start a process (SPEC.md 19). Say so plainly
         // instead of the misleading "command not found" a PATH search gives.

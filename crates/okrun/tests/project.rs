@@ -1697,6 +1697,43 @@ fn promote_lists_strings_and_arguments_that_name_the_old_directory() {
     );
 }
 
+/// `--color always` colours ok's own text on both streams: the listing on
+/// stdout, the findings and summary of `ok self check` on stderr, and the
+/// prefix of each parallel task. Without the option nothing is coloured
+/// here, because the test reads the output through a pipe.
+#[test]
+fn color_always_styles_the_listing_check_findings_and_parallel_prefixes() {
+    let p = Proj::new(
+        "colors",
+        &[(
+            "ok.ok",
+            "# Build it\ntask build needs [a, b] {\n  print(nope)\n}\n\ntask a {\n  print(\"from a\")\n}\n\ntask b {\n  print(\"from b\")\n}\n",
+        )],
+    );
+    let plain = p.run(&[]);
+    assert!(!out(&plain).contains('\u{1b}'), "{}", out(&plain));
+    let listed = p.run(&["--color", "always"]);
+    assert!(
+        out(&listed).contains("  \u{1b}[36mbuild\u{1b}[0m        Build it\n"),
+        "{}",
+        out(&listed)
+    );
+    let checked = p.run(&["--color", "always", "self", "check"]);
+    let text = err(&checked);
+    assert!(text.contains("\u{1b}[1;31merror[name]\u{1b}[0m"), "{text}");
+    assert!(text.contains("\u{1b}[1;31mok:\u{1b}[0m"), "{text}");
+    let plain_check = p.run(&["self", "check"]);
+    assert!(
+        !err(&plain_check).contains('\u{1b}'),
+        "{}",
+        err(&plain_check)
+    );
+    let ran = p.run_trusted(&["--color", "always", "-j2", "build"]);
+    let text = out(&ran);
+    assert!(text.contains("\u{1b}[36ma |\u{1b}[0m from a\n"), "{text}");
+    assert!(text.contains("\u{1b}[35mb |\u{1b}[0m from b\n"), "{text}");
+}
+
 /// A linked `.ok` with a relative target would dangle one directory
 /// down, and the project would be gone, so promote leaves it alone.
 #[cfg(unix)]

@@ -711,10 +711,16 @@ pub fn ensure_trusted(project: &Project, skip: bool, env: Option<&str>) -> R<()>
     } else {
         "This project is not trusted yet."
     };
+    let paint = crate::error::Paint::stderr();
     let _ = writeln!(
         err,
-        "{headline}\n\n  root:   {}\n  files:  {names}\n  sha256: {fp}\n\nTasks are code that runs with your permissions. Trust is not a sandbox.",
-        terminal_safe_line(&root)
+        "{}\n\n  {}   {}\n  {}  {names}\n  {} {}\n\nTasks are code that runs with your permissions. Trust is not a sandbox.",
+        paint.warning(headline),
+        paint.dim("root:"),
+        terminal_safe_line(&root),
+        paint.dim("files:"),
+        paint.dim("sha256:"),
+        paint.dim(&fp)
     );
     loop {
         let question = if previous.is_some() {
@@ -722,7 +728,7 @@ pub fn ensure_trusted(project: &Project, skip: bool, env: Option<&str>) -> R<()>
         } else {
             "[v]iew files, [t]rust and run, [n]o: "
         };
-        let _ = write!(err, "{question}");
+        let _ = write!(err, "{}", paint.bold(question));
         let _ = err.flush();
         let mut line = String::new();
         if std::io::stdin().read_line(&mut line).unwrap_or(0) == 0 {
@@ -733,15 +739,16 @@ pub fn ensure_trusted(project: &Project, skip: bool, env: Option<&str>) -> R<()>
                 for (rel, text) in inputs.shown() {
                     let _ = writeln!(
                         err,
-                        "\n==> {} <==\n{}",
-                        terminal_safe_line(&rel),
+                        "\n{}\n{}",
+                        paint.bold(&format!("==> {} <==", terminal_safe_line(&rel))),
                         view_text(&text)
                     );
                 }
             }
             "d" | "diff" if previous.is_some() => {
                 let old = previous.as_deref().unwrap_or_default();
-                let _ = write!(err, "{}", diff_project(&store, old, &inputs));
+                let diff = diff_project(&store, old, &inputs);
+                let _ = write!(err, "{}", styled_diff(&diff, &paint));
             }
             "t" | "trust" | "y" | "yes" => {
                 match arrived {
@@ -868,6 +875,29 @@ fn diff_project(store: &Store, fp: &str, current: &Inputs) -> String {
     }
     if out.is_empty() {
         out.push_str("(no differences in file content)\n");
+    }
+    out
+}
+
+/// The text of [`unified_diff`] with removed lines red, added lines green
+/// and the file and hunk headers set apart. The diff is terminal-safe
+/// already, so the first character of a line says what kind of line it is.
+fn styled_diff(diff: &str, paint: &crate::error::Paint) -> String {
+    let mut out = String::with_capacity(diff.len());
+    for line in diff.lines() {
+        let styled = if line.starts_with("--- trusted/") || line.starts_with("+++ current/") {
+            paint.bold(line)
+        } else if line == "@@" {
+            paint.help(line)
+        } else if line.starts_with('-') {
+            paint.removed(line)
+        } else if line.starts_with('+') {
+            paint.added(line)
+        } else {
+            line.to_string()
+        };
+        out.push_str(&styled);
+        out.push('\n');
     }
     out
 }
@@ -1087,6 +1117,21 @@ pub fn command(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Styling keeps every character of the diff and only wraps whole
+    /// lines, so a reviewer sees the same text with or without colour.
+    #[test]
+    fn styled_diff_wraps_lines_and_keeps_their_text() {
+        let diff = unified_diff("a.ok", "one\ntwo\n", "one\n2\n");
+        let off = crate::error::Paint::off();
+        assert_eq!(styled_diff(&diff, &off), diff);
+        crate::error::set_colors(true, false);
+        let styled = styled_diff(&diff, &crate::error::Paint::stderr());
+        crate::error::set_colors(false, false);
+        assert!(styled.contains("\u{1b}[31m-two\u{1b}[0m\n"), "{styled}");
+        assert!(styled.contains("\u{1b}[32m+2\u{1b}[0m\n"), "{styled}");
+        assert!(styled.contains("\n one\n"), "{styled}");
+    }
 
     #[test]
     fn diff_shows_changed_lines_with_context() {

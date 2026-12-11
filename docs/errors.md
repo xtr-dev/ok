@@ -47,7 +47,7 @@ error[syntax]: `&&` is not an ok operator
   = help: use `and`, as in `a and b`
 ```
 
-On a terminal the message is in colour. `NO_COLOR=1` or `--color never` turns colour off.
+On a terminal the message is in colour, and so are the task list, the trust prompt with its diff, the lines of `--trace` and the labels of parallel tasks. `NO_COLOR=1` or `--color never` turns colour off, and `--color always` keeps it on when the output goes to a file or a pipe.
 
 ## Errors inside functions
 

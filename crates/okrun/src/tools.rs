@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::error::{Color, ErrKind, OkError, render};
+use crate::error::{ErrKind, OkError, render};
 use crate::interp::{FileKind, Flow, Interp, R, check_items};
 use crate::path::OkPath;
 use crate::value::Value;
@@ -147,8 +147,14 @@ pub fn check(interp: &mut Interp, args: &[String], start: &Path) -> R<Value> {
         let project = match interp.load_project(&root) {
             Ok(p) => p,
             Err(Flow::Err(e)) => {
-                eprint!("{}", render(&e, &interp.sources, Color::Never));
-                eprintln!("ok: the project failed to load: 1 error");
+                eprint!(
+                    "{}",
+                    render(&e, &interp.sources, crate::error::stderr_color())
+                );
+                eprintln!(
+                    "{} the project failed to load: 1 error",
+                    crate::error::Paint::stderr().error("ok:")
+                );
                 return Err(Flow::Exit(1));
             }
             Err(other) => return Err(other),
@@ -185,7 +191,10 @@ pub fn check(interp: &mut Interp, args: &[String], start: &Path) -> R<Value> {
             } else {
                 errors += 1;
             }
-            eprint!("{}", render(e, &interp.sources, Color::Never));
+            eprint!(
+                "{}",
+                render(e, &interp.sources, crate::error::stderr_color())
+            );
         }
     }
     let n = targets.len();
@@ -194,7 +203,8 @@ pub fn check(interp: &mut Interp, args: &[String], start: &Path) -> R<Value> {
         None => format!("{n} file{} checked", plural(n)),
     };
     if errors == 0 && warnings == 0 {
-        println!("ok: {what}, no problems found");
+        let p = crate::error::Paint::stdout();
+        println!("{} {what}, no problems found", p.good("ok:"));
         return Ok(Value::Null);
     }
     let mut found = Vec::new();
@@ -204,7 +214,13 @@ pub fn check(interp: &mut Interp, args: &[String], start: &Path) -> R<Value> {
     if warnings > 0 {
         found.push(format!("{warnings} warning{}", plural(warnings)));
     }
-    eprintln!("ok: {what}: {}", found.join(" and "));
+    let p = crate::error::Paint::stderr();
+    let word = if errors > 0 {
+        p.error("ok:")
+    } else {
+        p.warning("ok:")
+    };
+    eprintln!("{word} {what}: {}", found.join(" and "));
     if errors > 0 || strict {
         return Err(Flow::Exit(1));
     }
@@ -243,7 +259,10 @@ pub fn fmt(interp: &mut Interp, args: &[String], start: &Path) -> R<Value> {
                 if e.span.is_none() {
                     e.message = format!("{shown}: {}", e.message);
                 }
-                eprint!("{}", render(&e, &interp.sources, Color::Never));
+                eprint!(
+                    "{}",
+                    render(&e, &interp.sources, crate::error::stderr_color())
+                );
                 failed += 1;
                 continue;
             }

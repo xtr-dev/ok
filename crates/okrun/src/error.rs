@@ -7,6 +7,7 @@
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::source::{SourceMap, Span};
 
@@ -197,11 +198,53 @@ pub enum Color {
     Always,
 }
 
-struct Paint {
+/// Whether ok's own text on stderr and on stdout is coloured, set once by
+/// the command line (SPEC.md 2.2). Both start off, so that library users
+/// and tests get plain text unless they ask for colour.
+static STDERR_COLOR: AtomicBool = AtomicBool::new(false);
+static STDOUT_COLOR: AtomicBool = AtomicBool::new(false);
+
+/// Choose whether ok colours what it writes to stderr and to stdout. The
+/// two are separate because one of them may be redirected to a file while
+/// the other is a terminal.
+pub fn set_colors(stderr: bool, stdout: bool) {
+    STDERR_COLOR.store(stderr, Ordering::Relaxed);
+    STDOUT_COLOR.store(stdout, Ordering::Relaxed);
+}
+
+/// The colour choice for diagnostics, which go to stderr.
+pub fn stderr_color() -> Color {
+    if STDERR_COLOR.load(Ordering::Relaxed) {
+        Color::Always
+    } else {
+        Color::Never
+    }
+}
+
+/// Wraps text in ANSI styles, or leaves it alone when colour is off. Style
+/// only text that is already terminal-safe: escaping after styling would
+/// turn the styles themselves into visible escapes.
+pub(crate) struct Paint {
     on: bool,
 }
 
 impl Paint {
+    /// Styles for text written to stderr.
+    pub(crate) fn stderr() -> Paint {
+        Paint {
+            on: STDERR_COLOR.load(Ordering::Relaxed),
+        }
+    }
+    /// Styles for text written to stdout.
+    pub(crate) fn stdout() -> Paint {
+        Paint {
+            on: STDOUT_COLOR.load(Ordering::Relaxed),
+        }
+    }
+    /// Styles that change nothing.
+    pub(crate) fn off() -> Paint {
+        Paint { on: false }
+    }
     fn wrap(&self, code: &str, text: &str) -> String {
         if self.on {
             format!("\x1b[{code}m{text}\x1b[0m")
@@ -209,20 +252,43 @@ impl Paint {
             text.to_string()
         }
     }
-    fn error(&self, t: &str) -> String {
+    pub(crate) fn error(&self, t: &str) -> String {
         self.wrap("1;31", t)
     }
-    fn warning(&self, t: &str) -> String {
+    pub(crate) fn warning(&self, t: &str) -> String {
         self.wrap("1;33", t)
     }
-    fn bold(&self, t: &str) -> String {
+    pub(crate) fn bold(&self, t: &str) -> String {
         self.wrap("1", t)
     }
     fn gutter(&self, t: &str) -> String {
         self.wrap("1;34", t)
     }
-    fn help(&self, t: &str) -> String {
+    pub(crate) fn help(&self, t: &str) -> String {
         self.wrap("1;36", t)
+    }
+    /// Text of less weight than what surrounds it: paths, traced commands.
+    pub(crate) fn dim(&self, t: &str) -> String {
+        self.wrap("2", t)
+    }
+    /// A name the reader can type, such as a task in the listing.
+    pub(crate) fn name(&self, t: &str) -> String {
+        self.wrap("36", t)
+    }
+    pub(crate) fn added(&self, t: &str) -> String {
+        self.wrap("32", t)
+    }
+    pub(crate) fn removed(&self, t: &str) -> String {
+        self.wrap("31", t)
+    }
+    pub(crate) fn good(&self, t: &str) -> String {
+        self.wrap("1;32", t)
+    }
+    /// One of six colours chosen by `n`, to tell the output of parallel
+    /// tasks apart by their prefix.
+    pub(crate) fn nth(&self, n: usize, t: &str) -> String {
+        const CODES: [&str; 6] = ["36", "35", "33", "32", "34", "31"];
+        self.wrap(CODES[n % CODES.len()], t)
     }
 }
 
@@ -293,7 +359,14 @@ pub fn render(err: &OkError, sources: &SourceMap, color: Color) -> String {
             underline.push(' ');
             underline.push_str(&terminal_safe_line(label));
         }
-        let _ = writeln!(out, "{pad} {} {}", p.gutter("|"), p.error(&underline));
+        // The marker takes the colour of the heading, so that a warning
+        // does not point at the code in the red of an error.
+        let underline = if err.warning {
+            p.warning(&underline)
+        } else {
+            p.error(&underline)
+        };
+        let _ = writeln!(out, "{pad} {} {underline}", p.gutter("|"));
     }
 
     let pad = " ".repeat(gutter_width);

@@ -109,12 +109,18 @@ pub fn main(args: Vec<String>) -> i32 {
 fn usage_error(msg: &str, help: Option<String>) -> i32 {
     let mut e = OkError::new(ErrKind::Arg, msg);
     e.help = help;
-    eprint!("{}", render(&e, &SourceMap::default(), Color::Never));
+    eprint!(
+        "{}",
+        render(&e, &SourceMap::default(), crate::error::stderr_color())
+    );
     eprintln!("run `ok --help` for usage");
     2
 }
 
 fn run(args: Vec<String>) -> i32 {
+    // The default applies until a `--color` option is read, so that an
+    // error in the options before it is coloured like any other.
+    apply_colors(None);
     let mut opts = Opts::default();
     let mut i = 0;
     while i < args.len() {
@@ -176,6 +182,9 @@ fn run(args: Vec<String>) -> i32 {
                                 None,
                             );
                         }
+                        // Applied at once, so that a usage error found later
+                        // on the command line already follows the choice.
+                        apply_colors(Some(v.as_str()));
                         opts.color = Some(v);
                     }
                 }
@@ -189,7 +198,7 @@ fn run(args: Vec<String>) -> i32 {
         i += 1;
     }
     let rest: Vec<String> = args[i.min(args.len())..].to_vec();
-    let color = pick_color(opts.color.as_deref());
+    let color = apply_colors(opts.color.as_deref());
 
     if let Some(source) = opts.eval.clone() {
         let mut interp = new_interp(rest, &opts);
@@ -229,7 +238,10 @@ fn run(args: Vec<String>) -> i32 {
         if let Some(root) = crate::project::discover(&start) {
             let mut interp = new_interp(Vec::new(), &opts);
             let result = interp.load_project(&root).map(|p| {
-                print!("{}", p.listing(false, None));
+                print!(
+                    "{}",
+                    p.listing_styled(false, None, &crate::error::Paint::stdout())
+                );
                 Value::Null
             });
             return finish(&mut interp, result, color, false);
@@ -333,7 +345,10 @@ fn self_command(args: &[String], opts: &Opts, start: &Path, color: Color) -> i32
             let all = rest.iter().any(|a| a == "--all");
             match crate::project::discover(start) {
                 Some(root) => interp.load_project(&root).map(|p| {
-                    print!("{}", p.listing(all, None));
+                    print!(
+                        "{}",
+                        p.listing_styled(all, None, &crate::error::Paint::stdout())
+                    );
                     Value::Null
                 }),
                 None => {
@@ -412,19 +427,24 @@ fn self_command(args: &[String], opts: &Opts, start: &Path, color: Color) -> i32
     finish(&mut interp, result, color, false)
 }
 
-fn pick_color(choice: Option<&str>) -> Color {
-    match choice {
-        Some("always") => Color::Always,
-        Some("never") => Color::Never,
+/// Decide where ok colours its own text (SPEC.md 2.2), record it for the
+/// code that prints, and return the choice for diagnostics on stderr.
+/// Under `auto`, stderr and stdout are judged separately: `ok > tasks.txt`
+/// writes a plain listing while errors on the terminal keep their colours.
+fn apply_colors(choice: Option<&str>) -> Color {
+    let (err, out) = match choice {
+        Some("always") => (true, true),
+        Some("never") => (false, false),
         _ => {
-            let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
-            if !no_color && std::io::stderr().is_terminal() {
-                Color::Always
-            } else {
-                Color::Never
-            }
+            let allowed = !std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+            (
+                allowed && std::io::stderr().is_terminal(),
+                allowed && std::io::stdout().is_terminal(),
+            )
         }
-    }
+    };
+    crate::error::set_colors(err, out);
+    if err { Color::Always } else { Color::Never }
 }
 
 fn new_interp(args: Vec<String>, opts: &Opts) -> Interp {

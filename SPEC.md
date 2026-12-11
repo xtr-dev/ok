@@ -100,9 +100,19 @@ name belongs to the task or script.
 | `--force` | Run tasks even when their `sources`/`outputs` say they are up to date. |
 | `--env NAME` | Additionally load `.env.NAME` (section 15.7). |
 | `-j N`, `--jobs N` | Run at most `N` (at least 1) task dependencies at the same time (15.5). The default is the number of CPUs ok may use; `-j1` runs them one at a time. Also written `-jN` and `--jobs=N`. |
-| `--color WHEN` | `auto` (default), `always` or `never`. `NO_COLOR` set to a non-empty value means `never`. |
+| `--color WHEN` | `auto` (default), `always` or `never`. Under `auto`, ok colors what it writes to a terminal, judged separately for stdout and stderr, and `NO_COLOR` set to a non-empty value means `never`. See *Colors* below. |
 | `-h`, `--help` | Print usage. After a task or script name, `--help` prints that task's or script's help instead. |
 | `--version` | Same as `ok self version`. |
+
+**Colors.** ok colors only its own text, never what a script prints or what a command writes:
+
+- errors and warnings (10.1), including those of `ok self check` and `ok self fmt`, and the summary line of `ok self check`;
+- the task listing (15.9): headings bold, the root path dim, task names colored;
+- the trust prompt (16.4): in its diff, removed lines are red and added lines green;
+- the lines of `--trace`, and the `up to date` line of a skipped task, both dim;
+- the prefix of a parallel task's output (15.5): each task keeps one color for its prefix.
+
+Colors never change the text: with colors off, every character is the same.
 
 When a task or script receives an argument that is an ok global option and
 the task does not declare it, the error says so:
