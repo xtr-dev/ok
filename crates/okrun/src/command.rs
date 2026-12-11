@@ -1555,6 +1555,12 @@ struct ProcessOutput {
     stderr_file: Option<PathBuf>,
 }
 
+/// How long a command whose reader has ended may take to end by itself
+/// before ok stops it on Windows (see `stop_if_unread`). Long enough for a
+/// process that has already closed its output to finish exiting, short
+/// enough to go unnoticed when the command really is still running.
+const ENDING_GRACE: Duration = Duration::from_millis(100);
+
 /// Lines of a piped command's stdout read ahead by the reading thread.
 const LINES_AHEAD: usize = 64;
 
@@ -1616,9 +1622,26 @@ impl ProcessOutput {
     /// going away, so there a command still running after the command it
     /// feeds has ended is stopped, and its status ignored. Unix waits for
     /// it, as a shell does.
+    ///
+    /// A command that is ending on its own must not be taken for one that
+    /// is still running: Windows closes a process's pipes a moment before
+    /// the process counts as ended, so the downstream command can see the
+    /// end of its input, exit and be waited for inside that moment. The
+    /// failure of `run a | run b` would then be lost with `a`'s status.
+    /// So the command gets a short time to finish before it is stopped.
     fn stop_if_unread(&mut self, child: &mut Child) -> bool {
-        if !cfg!(windows) || !matches!(child.try_wait(), Ok(None)) {
+        if !cfg!(windows) {
             return false;
+        }
+        let give_up = Instant::now() + ENDING_GRACE;
+        loop {
+            if !matches!(child.try_wait(), Ok(None)) {
+                return false;
+            }
+            if Instant::now() >= give_up {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
         }
         if let Some(g) = &self.guard {
             g.tree.kill();

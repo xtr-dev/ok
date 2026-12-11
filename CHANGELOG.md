@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `ok self promote` lists the strings and command arguments that still name `ok/` after it moved that directory to `.ok/`, such as a `sources` glob `"ok/**/*.sql"` or an argument `--dir=ok/data`. Before, it reported only the imports that the move broke, and such a path stopped matching without a message. It still changes no file's content.
 
+### Fixed
+
+- On Windows, `run a | run b` could lose the failure of `a` and report the exit code of `b`, or succeed, when `a` was in the last moment of exiting as `b` ended. ok now gives `a` up to 100 ms to finish before it treats it as still running.
+
 ### Security
 
 - Updated `serde_json` to 1.0.157, which fixes three advisories: parsing deeply nested JSON could overflow the stack, a raw value read from a map skipped validation, and an error message for a `bool` map key could hold invalid UTF-8. `serde` moves to 1.0.230 because 1.0.229 was yanked.
