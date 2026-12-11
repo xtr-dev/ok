@@ -1,0 +1,113 @@
+# Publishes the container image ghcr.io/xtr-dev/ok when a release is
+# published. The image is built from the release's own Linux binaries
+# (docker/Dockerfile), after they are checked against the release's
+# SHA256SUMS, so it holds the same file the install scripts install.
+#
+# It can also be started by hand for a tag whose image is missing or has to
+# be rebuilt: gh workflow run docker.yml -f tag=v0.5.0
+name: Docker
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build the image from, such as v0.5.0"
+        required: true
+
+permissions:
+  contents: read
+
+# Two runs for the same tag would race to move the same image tags.
+concurrency:
+  group: docker-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: build and push the image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      IMAGE: ghcr.io/xtr-dev/ok
+    steps:
+      # For docker/Dockerfile. A published release runs this on its tag; a
+      # run by hand uses the Dockerfile of the branch it is started on,
+      # which also serves tags made before the Dockerfile existed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download the release's Linux binaries and check them
+        run: |
+          mkdir context
+          cd context
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'ok-*-unknown-linux-musl' --pattern SHA256SUMS \
+            --pattern 'LICENSE-*' --pattern THIRD_PARTY.md
+          # SHA256SUMS lists all six binaries; only the two Linux ones are here.
+          sha256sum --check --ignore-missing SHA256SUMS
+          # docker buildx names the architectures amd64 and arm64.
+          mv ok-x86_64-unknown-linux-musl ok-amd64
+          mv ok-aarch64-unknown-linux-musl ok-arm64
+          rm SHA256SUMS
+          ls -l
+
+      # Which tags the image gets. A release 1.2.3 is also 1.2, so that an
+      # image reference can follow patch releases. `latest` moves only when
+      # this is the release GitHub shows as the latest, so rebuilding an
+      # older tag by hand, or publishing a pre-release, leaves it alone.
+      - name: Choose the image tags
+        id: tags
+        run: |
+          version="${TAG#v}"
+          tags="--tag $IMAGE:$version"
+          case "$version" in
+            *-*) ;;  # a pre-release such as 1.0.0-rc.1 gets only its own tag
+            *)
+              tags="$tags --tag $IMAGE:${version%.*}"
+              latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+              if [ "$latest" = "$TAG" ]; then
+                tags="$tags --tag $IMAGE:latest"
+              fi
+              ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "$tags"
+
+      # The image for this runner's architecture is built and run before
+      # anything is pushed: it must start and report the release's version.
+      - name: Try the image
+        run: |
+          docker buildx build --file docker/Dockerfile --tag ok-check --load context
+          got=$(docker run --rm ok-check --version)
+          echo "$got"
+          test "$got" = "ok ${{ steps.tags.outputs.version }}"
+          docker run --rm ok-check -e 'print(os.name, os.arch)'
+
+      - name: Log in to ghcr.io
+        run: echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      # An image for two architectures needs a builder that can hold both;
+      # the runner's default builder holds one. The Dockerfile only copies
+      # files, so the arm64 image is built without emulation.
+      - name: Build both architectures and push
+        run: |
+          docker buildx create --use
+          # The commit the binaries were built from, which is the tag's.
+          revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          docker buildx build --file docker/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.title=ok" \
+            --label "org.opencontainers.image.description=A portable scripting language and task runner in one static binary" \
+            --label "org.opencontainers.image.url=https://okrun.dev/" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=${{ steps.tags.outputs.version }}" \
+            --label "org.opencontainers.image.revision=$revision" \
+            --label "org.opencontainers.image.licenses=MIT OR Apache-2.0" \
+            ${{ steps.tags.outputs.tags }} \
+            --push context

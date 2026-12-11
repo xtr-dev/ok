@@ -1094,3 +1094,13 @@ Requested by Bas: `ok self init` now points at `ok trust --dir`, so directory tr
 **It errs toward asking.** When git has expired the lines ok recorded, nothing is known about the time in between, and ok asks. A `HEAD` movement together with an edit of the user's own also asks, with a diff that shows both. A file that another program writes into the working tree without moving `HEAD` is not noticed; that was already true of directory trust, and content trust is the mode for someone who needs every change reviewed.
 
 **Env files are not part of the check.** They differ per `--env NAME`, are usually not in git, and directory trust never reviewed them.
+
+## 2026-12-11 (container image)
+
+Requested by Bas: a container image with a minimal ok in it.
+
+**The image is `FROM scratch` with the release's own binary, published to ghcr.io when a release is published.** The Linux binaries are static, so nothing else is needed, and building the image from the downloaded release assets (checked against `SHA256SUMS`) means it holds the same file the install scripts install, with no second build to trust. GitHub's registry needs no account or secret beyond the workflow's own token. The image is a separate workflow (`docker.yml`) started by the `published` event, because `release.yml` only makes a draft and a draft must not publish anything.
+
+**No CA certificates, shell or user in the image.** The main use is `COPY --from=ghcr.io/xtr-dev/ok:X.Y.Z /ok ...` into an image that has its own certificates and tools. Bundling a certificate file would add data that goes stale between releases and that someone has to keep current. The cost is that `fetch` over HTTPS fails when the image is run directly, unless a certificate file is mounted and named in `SSL_CERT_FILE`; the README says so.
+
+**Tags are `X.Y.Z`, `X.Y` and `latest`.** `latest` moves only for the release GitHub marks as latest, and a pre-release gets only its own tag, so rebuilding an old tag by hand cannot move `latest` backwards.

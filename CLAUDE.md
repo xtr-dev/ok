@@ -122,7 +122,7 @@ DECISIONS.md            dated design decisions
 IDEAS.md                out-of-scope ideas
 THIRD_PARTY.md          generated licence notices (cargo-about); shipped with binaries
 deny.toml, about.toml, about.hbs   licence tooling
-.github/workflows/      ci.yml (fmt, clippy, test x3 OS, wasm, deny, notices, fuzz), release.yml (6 targets, draft release), pages.yml (site), security.yml (daily cargo-deny advisories)
+.github/workflows/      ci.yml (fmt, clippy, test x3 OS, wasm, deny, notices, fuzz), release.yml (6 targets, draft release), pages.yml (site), security.yml (daily cargo-deny advisories), docker.yml (image ghcr.io/xtr-dev/ok from a published release's binaries, docker/Dockerfile)
 ```
 
 Modules in `crates/okrun/src/`:

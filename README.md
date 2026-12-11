@@ -108,6 +108,37 @@ also be called `ok`. `which ok` shows which one runs.
 Shell completions: `eval "$(ok self completions bash)"` (or `zsh`, `fish`,
 `powershell`).
 
+### Container image
+
+Each release is also published as a container image, `ghcr.io/xtr-dev/ok`,
+for `linux/amd64` and `linux/arm64`. It holds the release's Linux binary at
+`/ok` and nothing else, so its main use is to copy ok into an image of your
+own:
+
+```dockerfile
+COPY --from=ghcr.io/xtr-dev/ok:0.5.0 /ok /usr/local/bin/ok
+```
+
+The tags are the version (`0.5.0`), the minor version (`0.5`, which follows
+patch releases) and `latest`.
+
+The image can also run a project that is mounted at `/work`:
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/xtr-dev/ok:0.5.0 --trust build
+```
+
+Because the image has only ok in it:
+
+- `run` finds no programs to start. Tasks that call `cargo`, `npm` or
+  another tool need an image that has that tool, with ok copied in.
+- `fetch` over HTTPS fails, because there are no CA certificates. Mount a
+  certificate file and name it in `SSL_CERT_FILE`, or copy ok into an image
+  that has certificates.
+- Nothing remembers trust between runs, so pass `--trust` or set
+  `OK_TRUST=1`, as in CI.
+- Without `--user`, files that a task writes belong to root.
+
 ### Projects without an installed ok
 
 Run `ok self init --wrappers` once in a project. It writes a starter

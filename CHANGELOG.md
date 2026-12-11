@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- A container image, `ghcr.io/xtr-dev/ok`, for `linux/amd64` and `linux/arm64`, published with every release from 0.5.0 on. It holds the release's Linux binary at `/ok` and nothing else, so `COPY --from=ghcr.io/xtr-dev/ok:0.5.0 /ok /usr/local/bin/ok` adds ok to an image of your own. The README section "Container image" lists the tags and the limits of running the image directly.
+
 ## [0.5.0] - 2026-12-11
 
 Directory trust in a git repository now covers only your own changes, ok helps people who bring shell and Make habits, and more of its output is coloured. One behaviour change needs attention: a script that pulls and then runs tasks under `ok trust --dir` must set `OK_TRUST=1` or pass `--trust`. The release also updates `serde_json` for three advisories.

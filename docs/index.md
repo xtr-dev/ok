@@ -44,6 +44,8 @@ ok --version
 
 This prints `ok` and a version number, for example `ok 0.5.0`. A shell alias or another program can also be called `ok`, because the name is short. If the command prints something else, `which ok` shows which program runs.
 
+Each release is also a container image, `ghcr.io/xtr-dev/ok`, for `linux/amd64` and `linux/arm64`. It holds only the ok binary, at `/ok`, so the usual way to use it is one line in a Dockerfile of your own: `COPY --from=ghcr.io/xtr-dev/ok:0.5.0 /ok /usr/local/bin/ok`. The [README](https://github.com/xtr-dev/ok#container-image) describes the tags and what running the image directly can and cannot do.
+
 A project that uses ok can include wrapper scripts (`./ok`, `ok.cmd`, `ok.ps1`), which `ok self init --wrappers` adds. On first use, a wrapper downloads the version of ok that the project pins and checks the download against a pinned checksum. It then runs ok with your arguments, so you can run that project's tasks without installing ok. See [The `./ok` wrappers](tools.md#the-ok-wrappers).
 
 To complete task names and flags in bash, add `eval "$(ok self completions bash)"` to `~/.bashrc`. [Shell completions](tasks.md#shell-completions) has the lines for zsh, fish and PowerShell.
