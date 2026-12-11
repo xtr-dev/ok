@@ -8,9 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+Directory trust in a git repository now covers only your own changes, ok helps people who bring shell and Make habits, and more of its output is coloured. One behaviour change needs attention: a script that pulls and then runs tasks under `ok trust --dir` must set `OK_TRUST=1` or pass `--trust`. The release also updates `serde_json` for three advisories.
+
 ### Changed
 
 - **Directory trust (`ok trust --dir`) no longer covers project files that git brings in.** In a git repository, ok asks once when the project files changed and git moved `HEAD` by a pull, merge, checkout, rebase or reset since the last run. Your own edits and commits, a new branch, a pull that leaves the project files alone, and a switch back to files that already ran there do not ask. Answer `t` at the prompt, or run `ok trust --dir` again, to accept the files, and the directory stays trusted. Without a terminal such a run fails with a `trust` error, so a script that relies on directory trust after `git pull` needs `OK_TRUST=1` or `--trust`. Outside a git repository nothing changes.
+- `ok self promote` lists the strings and command arguments that still name `ok/` after it moved that directory to `.ok/`, such as a `sources` glob `"ok/**/*.sql"` or an argument `--dir=ok/data`. Before, it reported only the imports that the move broke, and such a path stopped matching without a message. It still changes no file's content.
 
 ### Added
 
@@ -23,10 +28,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Three errors that people coming from a shell or Make meet first have a help line. `$name` in an expression says how ok writes variables. `NAME = value` for a name that does not exist says to use `let` or `var`. `NAME ?= value` says to use `env.get("NAME", "default")`.
 - The error for a top-level `let` in a project file that is not a constant says that the value can also be computed in a `fn` that the tasks call.
 - `ok self check` warns about a `\` at the end of a command line that has spaces or tabs after it. Such a `\` does not continue the command: it is passed to the program as an argument, and the next line runs as a separate statement. Remove the spaces, or write `"\\"` to pass a backslash.
-
-### Changed
-
-- `ok self promote` lists the strings and command arguments that still name `ok/` after it moved that directory to `.ok/`, such as a `sources` glob `"ok/**/*.sql"` or an argument `--dir=ok/data`. Before, it reported only the imports that the move broke, and such a path stopped matching without a message. It still changes no file's content.
 
 ### Fixed
 

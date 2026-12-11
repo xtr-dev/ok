@@ -227,10 +227,10 @@ ok asks for trust before it runs a task, and again after each change to a projec
 in a project of your own, ok trust --dir turns the question off for this directory
 ```
 
-The starter file has one task, and it requires the version of ok that wrote it (here 0.4):
+The starter file has one task, and it requires the version of ok that wrote it (here 0.5):
 
 ```ok
-requires "0.4"
+requires "0.5"
 
 # Say hello
 task hello(name: string = "world") {
@@ -246,7 +246,7 @@ With `--wrappers`, `ok self init` also writes the three [`./ok` wrappers](#the-o
 
 ```text
 $ ok self init --wrappers
-wrote .ok/ok.ok, ./ok, ok.cmd and ok.ps1 (pinned to ok 0.4.1)
+wrote .ok/ok.ok, ./ok, ok.cmd and ok.ps1 (pinned to ok 0.5.0)
 run ./ok hello (or ok.cmd hello on Windows)
 ```
 
@@ -324,7 +324,7 @@ The wrappers are the only shell code that ok produces, and they are short, so yo
 | `ok self tasks` | Prints the task listing, like `ok` with no arguments. `--all` includes [hidden tasks](tasks.md#hidden-tasks). |
 | `ok self completions SHELL` | Prints a completion script for `bash`, `zsh`, `fish` or `powershell` (see [Tasks](tasks.md#shell-completions)). |
 | `ok self complete -- WORDS...` | Prints the completion candidates for the last word. The completion scripts call it. |
-| `ok self version` | Prints the version, such as `ok 0.4.1`. `ok --version` does the same. |
+| `ok self version` | Prints the version, such as `ok 0.5.0`. `ok --version` does the same. |
 
 `ok self --help` prints the list of all `ok self` commands.
 

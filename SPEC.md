@@ -1,6 +1,6 @@
 # The ok language specification
 
-Version: 0.4.1 (2026-11-28).
+Version: 0.5.0 (2026-12-11).
 
 This document is normative. When the implementation and this document
 disagree, one of them is a bug. `SPEC.md` is changed first, in the same
@@ -2081,7 +2081,7 @@ directory. Files in subdirectories of `.ok/` are only reachable through
 `trust`, `untrust` or `self`, or the name of a root task.
 
 **Deprecated:** earlier versions kept namespaces in an `ok/` directory, whose
-name clashes with the `./ok` wrapper (18). Version 0.4 still loads the
+name clashes with the `./ok` wrapper (18). Versions 0.4 and 0.5 still load the
 `*.ok` files directly in `ok/` as namespaces under the same rules (they
 are project files for trust, 16.2); a later version will not. ok prints a warning once per run
 that says to move `ok/` to `.ok/` (`ok self promote`, 17, does it). A
@@ -2296,7 +2296,7 @@ time; there is no content-hash mode.
   ok itself (`OK_TRUST`, `OK_CONFIG_DIR`) or make the system loader inject
   code into every program. Such a key is an error naming the file and the
   key, before any task runs.
-- `requires "0.4"` declares the minimum ok version. An older ok refuses to
+- `requires "0.5"` declares the minimum ok version. An older ok refuses to
   load the project and says which version is needed.
 
 ### 15.8 Mounting a sub-project
@@ -2500,7 +2500,7 @@ The only reserved first arguments are `trust`, `untrust` and `self`.
 
 | Command | Meaning |
 |---|---|
-| `ok self init [--wrappers [--checksums FILE]]` | Write a starter `.ok/ok.ok` (with `requires` set to this version's major.minor, such as `"0.4"`) in the current directory. With `--wrappers`, also write the wrappers `./ok`, `ok.cmd`, `ok.ps1` (18), for which the checksums of this version's release are downloaded from the release (`SHA256SUMS`), or read from `FILE`; without it, nothing is downloaded, and `--checksums` is a usage error. After writing a starter file it prints that `ok trust --dir` turns the trust prompt off for a project of one's own (16.5). In a directory that already has a root file (15.1), `ok self init` is an error, and `ok self init --wrappers` writes only the wrappers, which is how an existing project gets them. Refuses to overwrite a file, and with `--wrappers` refuses next to an `ok/` directory, whose name `./ok` needs. |
+| `ok self init [--wrappers [--checksums FILE]]` | Write a starter `.ok/ok.ok` (with `requires` set to this version's major.minor, such as `"0.5"`) in the current directory. With `--wrappers`, also write the wrappers `./ok`, `ok.cmd`, `ok.ps1` (18), for which the checksums of this version's release are downloaded from the release (`SHA256SUMS`), or read from `FILE`; without it, nothing is downloaded, and `--checksums` is a usage error. After writing a starter file it prints that `ok trust --dir` turns the trust prompt off for a project of one's own (16.5). In a directory that already has a root file (15.1), `ok self init` is an error, and `ok self init --wrappers` writes only the wrappers, which is how an existing project gets them. Refuses to overwrite a file, and with `--wrappers` refuses next to an `ok/` directory, whose name `./ok` needs. |
 | `ok self promote` | Move the project to the `.ok/` layout (15.1), in the project root that discovery finds: a `.ok` root file moves to `.ok/ok.ok`, byte for byte, and the contents of a deprecated `ok/` directory (one that holds `*.ok` files) move into `.ok/`, after which the empty `ok/` is removed. It checks every move before making any and refuses, changing nothing, when a target exists, when `ok/ok.ok` would become a second root file, or when the `.ok` file, `ok/` or `.ok/` is a symbolic link; a failed move undoes the earlier ones. A root `ok.ok` stays where it is. When there is nothing to move, a project with a root `ok.ok` gets an error that names that file, and a project already at `.ok/ok.ok` gets the message that there is nothing to promote, with exit code 0. Since imports are relative to the importing file, it lists each import in the root file and the moved ok files whose path no longer points at the same file, with the path to write instead. After moving `ok/`, it also lists each string and command argument in those files that names `ok/` at the start of a path segment (such as a `sources` glob `"ok/**/*.sql"` or an argument `--dir=ok/data`), because such paths are relative to the project root and no longer match; it does not say what to write, since it cannot know what the text is for. It changes no file's content. Moved files have new paths, so the project needs trust again (16.2), which it says; it never carries trust over. |
 | `ok self completions SHELL` | Print a completion script for `zsh`, `bash`, `fish` or `powershell`. |
 | `ok self complete -- WORDS...` | Used by completion scripts; prints candidates. |
