@@ -128,15 +128,17 @@ fn a_redirect_to_another_host_drops_the_request_headers() {
         "print(fetch(\"http://127.0.0.1:{first}/{other}/x\", headers: {hdrs}).body)"
     ));
     assert!(ok_, "{err}");
-    for secret in [
+    // These are header names, and the values sent above are single
+    // letters made up for the test: nothing here is a credential.
+    for header in [
         "x-api-key",
         "private-token",
         "proxy-authorization",
         "authorization",
     ] {
         assert!(
-            !out.contains(secret),
-            "{secret} reached the other host:\n{out}"
+            !out.contains(header),
+            "{header} reached the other host:\n{out}"
         );
     }
     assert!(out.starts_with("GET /echo"), "{out}");
