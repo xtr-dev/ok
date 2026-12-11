@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Security
 
 - Updated `serde_json` to 1.0.157, which fixes three advisories: parsing deeply nested JSON could overflow the stack, a raw value read from a map skipped validation, and an error message for a `bool` map key could hold invalid UTF-8. `serde` moves to 1.0.230 because 1.0.229 was yanked.
+- Updated `zip` to 9.9.0, `jiff` to 1.1.1, `sha2` to 0.11.3, `toml` to 1.2.3 and `ctrlc` to 3.5.4.
 
 ### Documentation
 

@@ -1197,9 +1197,9 @@ Used by:
 Used by:
 
 - [serde_spanned 1.1.3](https://github.com/toml-rs/toml)
-- [toml 1.2.2+spec-1.1.0](https://github.com/toml-rs/toml)
+- [toml 1.2.3+spec-1.1.0](https://github.com/toml-rs/toml)
 - [toml_datetime 1.1.3+spec-1.1.0](https://github.com/toml-rs/toml)
-- [toml_parser 1.1.6+spec-1.1.0](https://github.com/toml-rs/toml)
+- [toml_parser 1.1.7+spec-1.1.0](https://github.com/toml-rs/toml)
 - [toml_writer 1.2.0+spec-1.1.0](https://github.com/toml-rs/toml)
 
 ```
@@ -1836,7 +1836,7 @@ limitations under the License.
 
 Used by:
 
-- [ctrlc 3.5.3](https://github.com/Detegr/rust-ctrlc.git)
+- [ctrlc 3.5.4](https://github.com/Detegr/rust-ctrlc.git)
 
 ```
                               Apache License
@@ -3145,7 +3145,7 @@ Used by:
 - [hybrid-array 0.4.15](https://github.com/RustCrypto/hybrid-array)
 - [md-5 0.11.0](https://github.com/RustCrypto/hashes)
 - [sha1 0.11.0](https://github.com/RustCrypto/hashes)
-- [sha2 0.11.1](https://github.com/RustCrypto/hashes)
+- [sha2 0.11.3](https://github.com/RustCrypto/hashes)
 
 ```
                               Apache License
@@ -5483,7 +5483,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Used by:
 
-- [zip 9.8.2](https://github.com/zip-rs/zip2)
+- [zip 9.9.0](https://github.com/zip-rs/zip2)
 
 ```
 The MIT License (MIT)
@@ -5518,10 +5518,10 @@ Used by:
 - [csv-core 0.1.13](https://github.com/BurntSushi/rust-csv)
 - [csv 1.4.0](https://github.com/BurntSushi/rust-csv)
 - [globset 0.4.22](https://github.com/BurntSushi/ripgrep/tree/master/crates/globset)
-- [jiff-core 1.0.2](https://github.com/BurntSushi/jiff)
+- [jiff-core 1.1.1](https://github.com/BurntSushi/jiff)
 - [jiff-tzdb-platform 1.0.0](https://github.com/BurntSushi/jiff)
 - [jiff-tzdb 1.0.0](https://github.com/BurntSushi/jiff)
-- [jiff 1.0.3](https://github.com/BurntSushi/jiff)
+- [jiff 1.1.1](https://github.com/BurntSushi/jiff)
 - [memchr 2.8.3](https://github.com/BurntSushi/memchr)
 
 ```
