@@ -183,6 +183,73 @@ run with --help for details
 
 Short letters are case-sensitive. Three letters are reserved: `-h` is always help, and `-C` and `-e` are ok's own options. A switch whose default is `true` has no short form, because it can only be turned off with `--no-name`. A negative number such as `-5` is a value, not a flag.
 
+## Passing arguments on to another command
+
+A script that wraps another command has to hand over arguments it does not know, flags included. With a plain rest parameter that takes extra typing: ok reads `-d` as a flag of the script and reports it as unknown, unless the user writes `--` first. Write the `--` in the signature instead, directly before the rest parameter:
+
+```ok file=dc.ok
+# Run docker compose with the project's compose file.
+fn main(
+  --verbose, -v: bool,   # print the arguments first
+  -- ...args: string,    # arguments for docker compose
+) {
+  if verbose { print("compose arguments: {args}") }
+  run docker compose -f compose.yml {...args}
+}
+```
+
+The outputs below use `--dry-run`, which prints the command instead of running it.
+
+```output run="ok --dry-run dc.ok up -d web --build" browser=no
+~ docker compose -f compose.yml up -d web --build
+```
+
+ok reads the script's own flags until it meets the first argument that is not one of them. That is either a plain word such as `up`, or a flag the script does not declare. From there on, every argument goes into `args` exactly as typed:
+
+```output run="ok --dry-run dc.ok -v logs -f api" browser=no
+compose arguments: ["logs", "-f", "api"]
+~ docker compose -f compose.yml logs -f api
+```
+
+This also holds for `--help`. Before the first passed-on argument it prints the help of the script, and after it the other command gets it:
+
+```output run="ok --dry-run dc.ok up --help" browser=no
+~ docker compose -f compose.yml up --help
+```
+
+```output run="ok dc.ok --help"
+Run docker compose with the project's compose file.
+
+Usage: ok dc.ok [--verbose] [--] args...
+
+Arguments:
+  args...        arguments for docker compose (passed through unchanged)
+
+Options:
+  -v, --verbose  print the arguments first
+  -h, --help     print this help
+```
+
+Positional parameters before the `--` are read first, so a wrapper can name its first arguments:
+
+```ok file=exec.ok
+fn main(service: string, -- ...cmd: string) {
+  run docker compose exec {service} {...cmd}
+}
+```
+
+```output run="ok --dry-run exec.ok web sh -c 'ls -l'" browser=no
+~ docker compose exec web sh -c "ls -l"
+```
+
+Three things to know:
+
+- ok cannot tell a mistyped flag of the script from a flag for the other command. `ok dc.ok --verbos up` passes `--verbos` on, and the other command reports it.
+- An unknown flag never fills a positional parameter. `ok exec.ok -x` reports that `<service>` is missing.
+- The passed-on arguments are strings, so the type is `string` or left out. A `--` on the command line still works: `ok dc.ok -- up -d` is the same as `ok dc.ok up -d`.
+
+In code, a parameter written this way is an ordinary rest parameter. The `--` changes only how the command line is read.
+
 ## Writing the --help text
 
 `--help` (or `-h`) prints help that ok builds from the signature and its comments. The comment block right above `main` is the description, and the comment at the end of a parameter's line is the help for that parameter:
