@@ -1,0 +1,11 @@
+Run a command in a service.
+
+Usage: ok cli_pass_through_help.ok <service> [--verbose] [--] cmd...
+
+Arguments:
+  <service>      where to run it
+  cmd...         the command and its arguments (passed through unchanged)
+
+Options:
+  -v, --verbose  print the command first
+  -h, --help     print this help

@@ -1,0 +1,3 @@
+fn copy(-- ...from: string, -- ...to: string) {
+  print(from, to)
+}

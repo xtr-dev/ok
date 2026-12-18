@@ -1,0 +1,9 @@
+# Run a command in a service.
+fn main(
+  service: string,       # where to run it
+  --verbose, -v: bool,   # print the command first
+  -- ...cmd: string,     # the command and its arguments
+) {
+  if verbose { print("in {service}: {cmd}") }
+  run ok-fixture args {...cmd}
+}

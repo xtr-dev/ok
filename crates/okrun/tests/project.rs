@@ -588,6 +588,79 @@ fn reserved_short_flags_fail_at_load_time() {
     );
 }
 
+/// Tasks with a pass-through rest parameter (SPEC.md 14.1) forward what
+/// follows their own arguments to a command, flags included.
+#[test]
+fn tasks_pass_arguments_through_to_a_command() {
+    let fixture = Path::new(env!("CARGO_BIN_EXE_ok"))
+        .with_file_name(format!("ok-fixture{}", std::env::consts::EXE_SUFFIX));
+    if !fixture.exists() {
+        return; // built by `cargo test --workspace`
+    }
+    let tool = fixture.display().to_string().replace('\\', "/");
+    let p = Proj::new(
+        "pass-through",
+        &[(
+            "ok.ok",
+            &format!(
+                "# Run the compose tool\ntask dc(--verbose, -v: bool, -- ...args: string) {{\n  if verbose {{ print(\"verbose\") }}\n  run {{path({tool:?})}} args {{...args}}\n}}\n\n# Run a command in a service\ntask exec(service: string, -- ...cmd: string) {{\n  run {{path({tool:?})}} args exec {{service}} {{...cmd}}\n}}\n\nfn compose(-- ...args: string) {{\n  run {{path({tool:?})}} args {{...args}}\n}}\n\ntask all needs [exec(service: \"db\")] {{\n  compose(\"ps\", \"-q\")\n  compose(...[\"down\"])\n}}\n"
+            ),
+        )],
+    );
+    let run = |args: &[&str]| {
+        let o = p.run_trusted(args);
+        assert!(o.status.success(), "{args:?}: {}", err(&o));
+        out(&o)
+    };
+    assert_eq!(
+        run(&["dc", "up", "-d", "web", "--build"]),
+        "[up]\n[-d]\n[web]\n[--build]\n"
+    );
+    assert_eq!(
+        run(&["dc", "-v", "logs", "-f", "api"]),
+        "verbose\n[logs]\n[-f]\n[api]\n"
+    );
+    assert_eq!(
+        run(&["dc", "-f", "prod.yml", "up"]),
+        "[-f]\n[prod.yml]\n[up]\n"
+    );
+    assert_eq!(run(&["dc", "up", "--help"]), "[up]\n[--help]\n");
+    assert_eq!(run(&["dc", "--", "up", "-d"]), "[up]\n[-d]\n");
+    assert_eq!(
+        run(&["exec", "web", "sh", "-c", "ls -l"]),
+        "[exec]\n[web]\n[sh]\n[-c]\n[ls -l]\n"
+    );
+    // Calls from code and `needs` follow the rules of any rest parameter.
+    assert_eq!(run(&["all"]), "[exec]\n[db]\n[ps]\n[-q]\n[down]\n");
+
+    let help = run(&["dc", "--help"]);
+    assert!(
+        help.contains("Usage: ok dc [--verbose] [--] args..."),
+        "{help}"
+    );
+    assert!(help.contains("(passed through unchanged)"), "{help}");
+
+    // An unknown flag is not taken as the missing service.
+    let o = p.run_trusted(&["exec", "-x"]);
+    assert_eq!(o.status.code(), Some(2));
+    assert!(
+        err(&o).contains("missing argument <service>"),
+        "{}",
+        err(&o)
+    );
+
+    let complete = |words: &[&str]| {
+        let mut args = vec!["self", "complete", "--"];
+        args.extend_from_slice(words);
+        out(&p.run(&args))
+    };
+    assert_eq!(complete(&["dc", "--"]), "--help\n--verbose\n");
+    assert_eq!(complete(&["dc", "up", "--"]), "");
+    assert_eq!(complete(&["dc", "-f", "x.yml", "-"]), "");
+    assert_eq!(complete(&["exec", "web", "--"]), "--help\n");
+    assert_eq!(complete(&["exec", "web", "sh", "--"]), "");
+}
+
 #[test]
 fn command_failures_in_tasks_exit_with_the_child_code() {
     let fixture = Path::new(env!("CARGO_BIN_EXE_ok"))

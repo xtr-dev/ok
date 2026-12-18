@@ -751,6 +751,7 @@ impl Parser {
             let mut flag = false;
             let mut rest = false;
             let mut short = None;
+            let mut pass_through = false;
             let cli_name;
             if self.at(&Tok::Minus) && self.peek_at(1).tok != Tok::Minus {
                 return Err(syntax(
@@ -758,6 +759,37 @@ impl Parser {
                     "a short flag must follow the long name of a flag",
                 )
                 .with_help("write it after the flag and a comma: --verbose, -v: bool"));
+            }
+            if self.at_lone_dashes() {
+                let dashes = self.span().to(self.peek_at(1).span);
+                self.bump();
+                self.bump();
+                if self.at_lone_dashes() || params.iter().any(|p| p.pass_through) {
+                    return Err(
+                        syntax(dashes, "`--` can be written only once in a signature").with_help(
+                            "it goes directly before the one rest parameter: -- ...args: string",
+                        ),
+                    );
+                }
+                // A line break after `--` is not seen as a token, because a
+                // line that ends in an operator continues on the next one.
+                let same_line = self.ctx.line_of(dashes.end as usize)
+                    == self.ctx.line_of(self.span().start as usize);
+                if !self.at(&Tok::Ellipsis) || !same_line {
+                    let help = match &self.peek_token().tok {
+                        Tok::Ident(n) => format!(
+                            "for a flag, write the name without a space: --{n}; to pass arguments through, write -- ...{n}: string"
+                        ),
+                        _ => "it goes directly before the rest parameter: -- ...args: string"
+                            .to_string(),
+                    };
+                    return Err(syntax(
+                        dashes,
+                        "`--` on its own must come directly before a rest parameter",
+                    )
+                    .with_help(help));
+                }
+                pass_through = true;
             }
             if self.eat(&Tok::Ellipsis) {
                 rest = true;
@@ -794,7 +826,19 @@ impl Parser {
                 }
             }
             let ty = if self.eat(&Tok::Colon) {
-                Some(self.type_ann()?)
+                let ty_start = self.span();
+                let ty = self.type_ann()?;
+                if pass_through && !matches!(ty, TypeAnn::String) {
+                    return Err(syntax(
+                        ty_start.to(self.prev_span()),
+                        format!(
+                            "a pass-through rest parameter takes the arguments as typed, so its elements are `string`, not `{}`",
+                            ty.describe()
+                        ),
+                    )
+                    .with_help(format!("write -- ...{cli_name}: string")));
+                }
+                Some(ty)
             } else {
                 None
             };
@@ -841,6 +885,7 @@ impl Parser {
                 flag,
                 short,
                 rest,
+                pass_through,
                 ty,
                 default,
                 help: None,
@@ -904,6 +949,17 @@ impl Parser {
 
     /// A name made of words joined by `-` with no spaces: `dry-run`,
     /// `reset-db`, `step-2`. Keywords are allowed as words.
+    /// Whether the next two tokens are a `--` that starts no flag name: the
+    /// marker of a pass-through rest parameter (SPEC.md 14.1), or a
+    /// misplaced one. A flag is `--` with its name attached (`--dry-run`).
+    fn at_lone_dashes(&self) -> bool {
+        self.at(&Tok::Minus)
+            && self.peek_at(1).tok == Tok::Minus
+            && !self.peek_at(1).space_before
+            && (self.peek_at(2).space_before
+                || !matches!(self.peek_at(2).tok, Tok::Ident(_) | Tok::Kw(_)))
+    }
+
     fn dashed_name(&mut self, what: &str) -> PResult<String> {
         let t = self.bump();
         let mut name = match t.tok {
@@ -1726,6 +1782,7 @@ impl Parser {
                 flag: false,
                 short: None,
                 rest: false,
+                pass_through: false,
                 ty: None,
                 default: None,
                 help: None,
@@ -2435,6 +2492,7 @@ fn wrap_it(e: Expr) -> Expr {
         flag: false,
         short: None,
         rest: false,
+        pass_through: false,
         ty: None,
         default: None,
         help: None,

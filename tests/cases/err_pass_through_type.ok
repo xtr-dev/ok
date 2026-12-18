@@ -1,0 +1,7 @@
+# The arguments are passed on as typed, so they cannot be numbers.
+fn main(
+  --verbose, -v: bool,
+  -- ...ports: int,
+) {
+  print(verbose, ports)
+}

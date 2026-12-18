@@ -6,6 +6,10 @@
 //! the doc comment plus trailing parameter comments become `--help`.
 //! Parsing happens before any code runs, so bad arguments fail fast with
 //! exit code 2.
+//!
+//! A pass-through rest parameter (`-- ...args`, SPEC.md 14.1) changes the
+//! reading: from the first argument that is not the signature's own,
+//! everything goes into the rest list as typed.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -80,7 +84,7 @@ fn required(p: &Param) -> bool {
 /// The usage line: `ok tool.ok <input> [--out <path>] [--verbose]`.
 pub fn usage(t: &Target) -> String {
     let mut parts = vec![t.usage.clone()];
-    for p in t.params.iter().filter(|p| !p.flag) {
+    for p in t.params.iter().filter(|p| !p.flag && !p.pass_through) {
         parts.push(if p.rest {
             format!("[{}...]", p.cli_name)
         } else if required(p) {
@@ -108,6 +112,10 @@ pub fn usage(t: &Target) -> String {
         } else {
             format!("[{body}]")
         });
+    }
+    // Last, because nothing after it is read as a flag of this signature.
+    if let Some(p) = t.params.iter().find(|p| p.pass_through) {
+        parts.push(format!("[--] {}...", p.cli_name));
     }
     parts.join(" ")
 }
@@ -195,13 +203,21 @@ pub fn help(t: &Target, sources: &SourceMap) -> String {
             };
             opts.push((left, desc));
         } else {
-            let left = if p.rest {
+            let left = if p.pass_through {
+                format!("{}...", p.cli_name)
+            } else if p.rest {
                 format!("[{}...]", p.cli_name)
             } else if required(p) {
                 format!("<{}>", p.cli_name)
             } else {
                 format!("[{}]", p.cli_name)
             };
+            if p.pass_through {
+                if !desc.is_empty() {
+                    desc.push(' ');
+                }
+                desc.push_str("(passed through unchanged)");
+            }
             if let Some(cs) = p.ty.as_ref().and_then(TypeAnn::choices) {
                 if !desc.is_empty() {
                     desc.push(' ');
@@ -344,10 +360,20 @@ pub fn parse(t: &Target, argv: &[String], base: &Path, anchor: bool) -> Result<O
     let mut named: Vec<(String, Value)> = Vec::new();
     let mut lists: Record = Record::new();
     let mut only_positional = false;
+    // With a pass-through rest, an argument that is not the signature's own
+    // starts the rest, and the arguments after it are not looked at.
+    let pass_through = rest.is_some_and(|r| r.pass_through);
     let mut i = 0;
     while i < argv.len() {
         let a = &argv[i];
         i += 1;
+        if pass_through && !only_positional && is_flag_like(a) && !own_flag(a, &flags) {
+            // An unknown flag starts the rest even when a positional
+            // parameter has no value yet; that parameter is then reported
+            // as missing instead of taking the flag as its value.
+            rest_values.extend(argv[i - 1..].iter().map(|w| Value::str(w.as_str())));
+            break;
+        }
         if !only_positional && a == "--" {
             only_positional = true;
             continue;
@@ -475,6 +501,9 @@ pub fn parse(t: &Target, argv: &[String], base: &Path, anchor: bool) -> Result<O
         if pos_values.len() < positional.len() {
             let p = positional[pos_values.len()];
             pos_values.push(parse_value(t, p, p.ty.as_ref(), a, base, anchor)?);
+        } else if pass_through {
+            rest_values.extend(argv[i - 1..].iter().map(|w| Value::str(w.as_str())));
+            break;
         } else if let Some(r) = rest {
             rest_values.push(parse_value(t, r, r.ty.as_ref(), a, base, anchor)?);
         } else {
@@ -510,6 +539,36 @@ pub fn parse(t: &Target, argv: &[String], base: &Path, anchor: bool) -> Result<O
     let mut pos = pos_values;
     pos.extend(rest_values);
     Ok(Outcome::Run(Parsed { pos, named }))
+}
+
+/// Whether a command-line word has the form of a flag, long or short.
+fn is_flag_like(a: &str) -> bool {
+    (a.starts_with("--") && a.len() > 2) || is_short_arg(a)
+}
+
+/// Whether the flag-like word `a` belongs to the signature, so that a
+/// pass-through rest does not begin with it (SPEC.md 14.1): a declared
+/// flag in any form, also a wrong one that is then reported, or help.
+fn own_flag(a: &str, flags: &[&Param]) -> bool {
+    if let Some(long) = a.strip_prefix("--") {
+        let name = long.split_once('=').map_or(long, |(n, _)| n);
+        return name == "help"
+            || flags.iter().any(|p| p.cli_name == name)
+            || name
+                .strip_prefix("no-")
+                .is_some_and(|n| flags.iter().any(|p| p.cli_name == n && is_bool(p)));
+    }
+    let lookup = |c: char| flags.iter().find(|p| p.short == Some(c));
+    // `-oVALUE`: the first letter is a flag that takes a value.
+    if a[1..]
+        .chars()
+        .next()
+        .and_then(lookup)
+        .is_some_and(|p| !is_bool(p))
+    {
+        return true;
+    }
+    a[1..].chars().all(|c| c == 'h' || lookup(c).is_some())
 }
 
 /// Whether a command-line word is a short flag or a group of switches:
@@ -594,9 +653,21 @@ pub fn complete_args(params: &[Param], done: &[String], current: &str) -> Vec<St
     let mut awaiting: Option<&Param> = None;
     let mut positional = 0;
     let mut only_positional = false;
+    let pass_through = params.iter().any(|p| p.pass_through);
+    let slots = params.iter().filter(|p| !p.flag && !p.rest).count();
     for w in done {
         if awaiting.take().is_some() {
             continue;
+        }
+        // Once a pass-through rest has begun, the words are another
+        // command's, and this signature has nothing to offer.
+        if pass_through {
+            let flag = !only_positional && is_flag_like(w);
+            if (flag && !own_flag(w, &flags))
+                || (!flag && (only_positional || w != "--") && positional >= slots)
+            {
+                return Vec::new();
+            }
         }
         if only_positional {
             positional += 1;
@@ -641,4 +712,167 @@ pub fn complete_args(params: &[Param], done: &[String], current: &str) -> Vec<St
         }
     }
     cands
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast::StmtKind;
+
+    const DC: &str = "task dc(--verbose, -v: bool, -- ...args: string) {}\n";
+    const EXEC: &str = "task exec(service: string, -- ...cmd: string) {}\n";
+
+    /// Run `argv` against the signature of the one task in `src`.
+    fn run(src: &str, argv: &[&str]) -> Result<Outcome, OkError> {
+        let program = crate::parser::parse(0, src).expect("the signature parses");
+        let StmtKind::Task(task) = &program.stmts[0].kind else {
+            panic!("expected a task");
+        };
+        let target = Target {
+            usage: format!("ok {}", task.name),
+            doc: None,
+            params: &task.params,
+        };
+        let argv: Vec<String> = argv.iter().map(|a| (*a).to_string()).collect();
+        parse(&target, &argv, Path::new("."), false)
+    }
+
+    /// The parsed arguments as text: named ones as `name=value`, then the
+    /// positional ones.
+    fn parsed(src: &str, argv: &[&str]) -> String {
+        match run(src, argv) {
+            Ok(Outcome::Run(p)) => {
+                let mut out: Vec<String> = p
+                    .named
+                    .iter()
+                    .map(|(n, v)| format!("{n}={}", v.repr()))
+                    .collect();
+                out.extend(p.pos.iter().map(Value::repr));
+                out.join(" ")
+            }
+            Ok(Outcome::Help(_)) => "help".into(),
+            Err(e) => format!("error: {}", e.message),
+        }
+    }
+
+    #[test]
+    fn pass_through_takes_flags_after_the_first_word() {
+        assert_eq!(
+            parsed(DC, &["up", "-d", "web", "--build"]),
+            r#""up" "-d" "web" "--build""#
+        );
+    }
+
+    #[test]
+    fn pass_through_reads_own_flags_before_the_rest() {
+        assert_eq!(
+            parsed(DC, &["-v", "logs", "-f", "api"]),
+            r#"verbose=true "logs" "-f" "api""#
+        );
+        // After the rest has begun, a flag of the signature is passed on.
+        assert_eq!(parsed(DC, &["up", "-v"]), r#""up" "-v""#);
+    }
+
+    #[test]
+    fn pass_through_begins_at_an_unknown_flag() {
+        assert_eq!(
+            parsed(DC, &["-f", "prod.yml", "up"]),
+            r#""-f" "prod.yml" "up""#
+        );
+        assert_eq!(parsed(DC, &["--file=x", "up"]), r#""--file=x" "up""#);
+        // A group with a letter that is no switch of the signature is not
+        // taken apart.
+        assert_eq!(parsed(DC, &["-vd", "up"]), r#""-vd" "up""#);
+    }
+
+    #[test]
+    fn pass_through_help_only_before_the_rest() {
+        assert_eq!(parsed(DC, &["up", "--help"]), r#""up" "--help""#);
+        assert_eq!(parsed(DC, &["up", "-h"]), r#""up" "-h""#);
+        assert_eq!(parsed(DC, &["--help"]), "help");
+        assert_eq!(parsed(DC, &["-h"]), "help");
+        assert_eq!(parsed(DC, &["-vh"]), "help");
+    }
+
+    #[test]
+    fn pass_through_after_positional_parameters() {
+        assert_eq!(
+            parsed(EXEC, &["web", "sh", "-c", "ls -l"]),
+            r#""web" "sh" "-c" "ls -l""#
+        );
+    }
+
+    #[test]
+    fn pass_through_drops_dashes_typed_before_the_rest() {
+        assert_eq!(parsed(DC, &["--", "up", "-d"]), r#""up" "-d""#);
+        assert_eq!(parsed(DC, &["--", "-v"]), r#""-v""#);
+        // Later dashes belong to the forwarded command.
+        assert_eq!(parsed(DC, &["up", "--", "-d"]), r#""up" "--" "-d""#);
+        assert_eq!(parsed(EXEC, &["--", "-x", "sh"]), r#""-x" "sh""#);
+    }
+
+    #[test]
+    fn pass_through_does_not_fill_a_positional_with_an_unknown_flag() {
+        assert_eq!(parsed(EXEC, &["-x"]), "error: missing argument <service>");
+        assert_eq!(parsed(EXEC, &[]), "error: missing argument <service>");
+    }
+
+    #[test]
+    fn pass_through_still_reports_a_misused_own_flag() {
+        let src = "task t(--out, -o: string = \"x\", -- ...args: string) {}\n";
+        assert_eq!(parsed(src, &["--out"]), "error: --out needs a value");
+        assert!(parsed(src, &["-ofile"]).starts_with("error: -o takes a value"));
+        assert_eq!(
+            parsed(src, &["-o", "f", "up", "-o"]),
+            r#"out="f" "up" "-o""#
+        );
+    }
+
+    #[test]
+    fn without_pass_through_an_unknown_flag_is_an_error() {
+        let src = "task t(...args: string) {}\n";
+        assert_eq!(parsed(src, &["up", "-d"]), "error: unknown flag -d");
+        assert_eq!(parsed(src, &["up", "--", "-d"]), r#""up" "-d""#);
+    }
+
+    #[test]
+    fn pass_through_usage_and_help() {
+        let mut sources = SourceMap::default();
+        let src = "task dc(\n  --verbose, -v: bool,\n  -- ...args: string, # arguments for docker compose\n) {}\n";
+        let file = sources.add("ok.ok".into(), None, src.into());
+        let program = crate::parser::parse(file, src).unwrap();
+        let StmtKind::Task(task) = &program.stmts[0].kind else {
+            panic!("expected a task");
+        };
+        let target = Target {
+            usage: "ok dc".into(),
+            doc: None,
+            params: &task.params,
+        };
+        assert_eq!(usage(&target), "ok dc [--verbose] [--] args...");
+        let text = help(&target, &sources);
+        assert!(
+            text.contains(
+                "  args...        arguments for docker compose (passed through unchanged)\n"
+            ),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn completion_stops_once_the_pass_through_rest_has_begun() {
+        let program = crate::parser::parse(0, DC).unwrap();
+        let StmtKind::Task(task) = &program.stmts[0].kind else {
+            panic!("expected a task");
+        };
+        let words = |done: &[&str]| -> Vec<String> {
+            let done: Vec<String> = done.iter().map(|w| (*w).to_string()).collect();
+            complete_args(&task.params, &done, "-")
+        };
+        assert!(words(&[]).contains(&"--verbose".to_string()));
+        assert!(words(&["-v"]).contains(&"--verbose".to_string()));
+        assert!(words(&["up"]).is_empty());
+        assert!(words(&["-f"]).is_empty());
+        assert!(words(&["--", "up"]).is_empty());
+    }
 }

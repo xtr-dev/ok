@@ -1,0 +1,7 @@
+error[syntax]: `--` can be written only once in a signature
+ --> err_pass_through_twice.ok:1:29
+  |
+1 | fn copy(-- ...from: string, -- ...to: string) {
+  |                             ^^
+  |
+  = help: it goes directly before the one rest parameter: -- ...args: string
