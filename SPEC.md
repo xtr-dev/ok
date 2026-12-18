@@ -335,7 +335,7 @@ fn_decl     = "fn" ident "(" [ params ] ")" block
 params      = param { "," param } [ "," ]
 param       = ident [ ":" type ] [ "=" expr ]
             | "--" flag_name [ "," short_flag ] [ ":" type ] [ "=" expr ]
-            | "..." ident [ ":" type ]
+            | [ "--" ] "..." ident [ ":" type ]    (* "--": pass-through, 14.1 *)
 flag_name   = ident { "-" ident }                   (* only after "--" *)
 short_flag  = "-" letter                  (* no space after "-"; 14.1 *)
 type        = base_type [ "?" ] | choice_type
@@ -359,6 +359,9 @@ A flag parameter `--dry-run` is bound in the body as `dry_run`: dashes
 become underscores. Two parameters that map to the same name are an error.
 A flag may declare a one-letter short form for the command line,
 `--verbose, -v: bool` (14.1); in code it is still passed by its long name.
+A `--` on its own, written on the same line directly before the rest
+parameter (`-- ...args: string`), makes it a pass-through rest parameter
+(14.1). It changes only how the command line is read.
 
 ### 4.3 Statements
 
@@ -905,6 +908,10 @@ requires every named field.
   `--name value`. A `bool` flag without a default defaults to `false`.
 - One rest parameter `...name: T` collects the remaining positional
   arguments into a list whose elements must satisfy `T`.
+- A pass-through rest parameter `-- ...name: string` is a rest parameter
+  in every way when called from code: `dc("up", "-d")`. The `--` only
+  changes how a command line is read (14.1). Its element type is `string`,
+  written or left out.
 - Parameters without a default are required, except `bool` flags (default
   `false`), `T?` flags (default `null`) and `list[T]` flags (default `[]`).
 
@@ -1929,6 +1936,50 @@ fn main(
 - Arguments are checked against the signature before any of the script's
   code runs.
 
+**Pass-through arguments.** A task that hands its arguments to another
+command writes `--` in the signature, directly before the rest parameter:
+
+```
+task dc(--verbose, -v: bool, -- ...args: string) {
+  run docker compose {...args}
+}
+```
+
+The rest then takes arguments exactly as typed, flags included, and the
+command line needs no `--`:
+
+- The signature's own flags, `-h`/`--help` and the positional parameters
+  are read as usual, until the rest begins.
+- The rest begins at the first argument that is not the signature's own:
+  a positional argument when every positional parameter has its value, or
+  a flag the signature does not declare (`--build`, `-d`, and a group like
+  `-vd` in which any letter is not a declared switch). Positional
+  parameters without a value are not filled by an unknown flag; a required
+  one is then reported as missing.
+- From there on every argument goes into the list unchanged, including
+  `--help`, `-h`, `--`, and words that are flags of the signature.
+- A `--` typed before the rest begins is dropped, as without pass-through,
+  and ends flag parsing: `ok dc -- up -d` and `ok dc up -d` are the same.
+- A flag of the signature that is used wrongly (`--out` without its value,
+  `-oVALUE`) is still an argument error.
+
+| Command line | Result |
+|---|---|
+| `ok dc up -d web --build` | `args = ["up", "-d", "web", "--build"]` |
+| `ok dc -v logs -f api` | `verbose = true`, `args = ["logs", "-f", "api"]` |
+| `ok dc -f prod.yml up` | `args = ["-f", "prod.yml", "up"]` |
+| `ok dc up --help` | `args = ["up", "--help"]`; no help is printed |
+| `ok dc --help` | the help of `dc` |
+
+The price is that a mistyped flag of the signature is not reported: `ok dc
+--verbos up` passes `--verbos` on. The options of ok itself (2.2) go before
+the task name, as always; after it they are passed on too.
+
+These are load-time errors: a `--` that is not directly before a rest
+parameter (`-- name`, `--,`; a flag is written without a space, `--name`),
+a second `--` in one signature, and a pass-through rest parameter with an
+element type other than `string`.
+
 **Short flags.** A flag parameter may declare a short form, one ASCII letter
 written after the long name and a comma: `--verbose, -v: bool`,
 `--out, -o: path = "out.json"`. Short letters are case-sensitive.
@@ -1993,6 +2044,17 @@ Options:
 
 The usage line always uses the long names, which say what they do.
 
+A pass-through rest parameter (14.1) comes last in the usage line, as
+`[--] name...`, and its line under Arguments ends with `(passed through
+unchanged)`:
+
+```
+Usage: ok dc [--verbose] [--] args...
+
+Arguments:
+  args...        arguments for docker compose (passed through unchanged)
+```
+
 A `bool` flag whose default is `true` is shown as `[--no-name]` in the usage
 line, the form that changes something, and as `--[no-]name` under Options,
 so that its help, which describes the setting, reads next to the positive
@@ -2043,7 +2105,9 @@ error: --role expects one of "admin", "user", got "admn"
 starts with a single `-`. Where a value is expected, it offers the choices
 of a choice type: after a flag with a choice type (`--role <TAB>`, `-r
 <TAB>`, also written `--role=<TAB>`), and for the next positional parameter
-when it has a choice type. Completion never runs project code.
+when it has a choice type. Once a pass-through rest (14.1) has begun,
+the words belong to another command and nothing is offered. Completion
+never runs project code.
 
 ## 15. Project mode
 

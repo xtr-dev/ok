@@ -1,0 +1,12 @@
+# A pass-through rest parameter is a list of strings in the body, and a
+# rest parameter for callers.
+fn wrap(tool: string, --verbose, -v: bool, -- ...args: string) {
+  if verbose { print(tool, len(args)) }
+  args | map upper | join " "
+}
+
+print(wrap("git"), wrap("git", "log", "-n", "1"), wrap("git", ...["status"], verbose: true))
+# Wrong calls are still found.
+wrap()
+wrap("git", verbos: true)
+print(arg)

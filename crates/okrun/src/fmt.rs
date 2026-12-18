@@ -797,6 +797,11 @@ impl<'a> Formatter<'a> {
         if matches!(ta, Tok::Comma) {
             return true;
         }
+        // `-- ...args`, a pass-through rest parameter: the `--` stands on
+        // its own, where a flag has its name attached.
+        if matches!(ta, Tok::Minus) && matches!(tb, Tok::Ellipsis) {
+            return true;
+        }
         // `.` decides between a field (`a.b`) and an implicit closure
         // argument (`sort .name`); keep it as written.
         if matches!(ta, Tok::Dot) || matches!(tb, Tok::Dot) {

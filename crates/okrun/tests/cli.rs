@@ -181,3 +181,46 @@ fn remove_refuses_directories_that_hold_the_home_directory() {
     assert!(home.is_dir());
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// A script whose `main` has a pass-through rest parameter hands its
+/// arguments to another program exactly as typed (SPEC.md 14.1).
+#[test]
+fn scripts_pass_arguments_through_to_a_command() {
+    let fixture = std::path::Path::new(env!("CARGO_BIN_EXE_ok"))
+        .with_file_name(format!("ok-fixture{}", std::env::consts::EXE_SUFFIX));
+    if !fixture.exists() {
+        return; // built by `cargo test --workspace`
+    }
+    let dir = std::env::temp_dir().join(format!("ok-cli-pass-through-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let script = dir.join("wrap.ok");
+    std::fs::write(
+        &script,
+        format!(
+            "fn main(--verbose, -v: bool, -- ...args: string) {{\n  if verbose {{ print(len(args)) }}\n  run {{path({:?})}} args {{...args}}\n}}\n",
+            fixture.display().to_string().replace('\\', "/")
+        ),
+    )
+    .unwrap();
+    let script = script.to_str().unwrap();
+    let run = |args: &[&str]| {
+        let mut all = vec![script];
+        all.extend_from_slice(args);
+        let o = ok(&all);
+        assert!(o.status.success(), "{args:?}: {}", stderr(&o));
+        stdout(&o)
+    };
+    assert_eq!(
+        run(&["up", "-d", "web", "--build"]),
+        "[up]\n[-d]\n[web]\n[--build]\n"
+    );
+    assert_eq!(
+        run(&["-v", "logs", "-f", "a b"]),
+        "3\n[logs]\n[-f]\n[a b]\n"
+    );
+    assert_eq!(run(&["-f", "prod.yml", "up"]), "[-f]\n[prod.yml]\n[up]\n");
+    assert_eq!(run(&["up", "--help"]), "[up]\n[--help]\n");
+    assert_eq!(run(&["--", "up", "-d"]), "[up]\n[-d]\n");
+    assert!(run(&["--help"]).contains("wrap.ok [--verbose] [--] args..."));
+    let _ = std::fs::remove_dir_all(&dir);
+}

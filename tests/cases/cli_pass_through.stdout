@@ -1,0 +1,8 @@
+in web: ["sh", "-c", "ls -l", "--help", "-v", "--", "--verbose"]
+[sh]
+[-c]
+[ls -l]
+[--help]
+[-v]
+[--]
+[--verbose]

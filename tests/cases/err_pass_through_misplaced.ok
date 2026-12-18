@@ -1,0 +1,4 @@
+# A `--` that stands alone belongs directly before the rest parameter.
+fn main(--, ...args: string) {
+  print(args)
+}

@@ -1,0 +1,9 @@
+-v
+web
+sh
+-c
+ls -l
+--help
+-v
+--
+--verbose

@@ -1,0 +1,7 @@
+error[syntax]: `--` on its own must come directly before a rest parameter
+ --> err_pass_through_spaced_flag.ok:2:9
+  |
+2 | fn main(-- verbose: bool, ...args: string) {
+  |         ^^
+  |
+  = help: for a flag, write the name without a space: --verbose; to pass arguments through, write -- ...verbose: string

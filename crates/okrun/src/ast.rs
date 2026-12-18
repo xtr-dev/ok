@@ -217,6 +217,10 @@ pub struct Param {
     /// The one-letter short form on the command line: `--verbose, -v`.
     pub short: Option<char>,
     pub rest: bool,
+    /// A rest parameter written `-- ...name`: on the command line it takes
+    /// the arguments as typed, flags included (SPEC.md 14.1). Calls from
+    /// code treat it like any rest parameter.
+    pub pass_through: bool,
     pub ty: Option<TypeAnn>,
     pub default: Option<Expr>,
     /// The comment at the end of the parameter's line, for `--help`.

@@ -1,0 +1,7 @@
+error[syntax]: a pass-through rest parameter takes the arguments as typed, so its elements are `string`, not `int`
+ --> err_pass_through_type.ok:4:16
+  |
+4 |   -- ...ports: int,
+  |                ^^^
+  |
+  = help: write -- ...ports: string

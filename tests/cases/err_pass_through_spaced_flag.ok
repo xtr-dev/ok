@@ -1,0 +1,4 @@
+# A flag has its name attached; with a space the `--` stands alone.
+fn main(-- verbose: bool, ...args: string) {
+  print(verbose, args)
+}

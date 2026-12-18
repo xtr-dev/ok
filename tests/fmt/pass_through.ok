@@ -1,0 +1,12 @@
+task dc(--verbose,-v:bool,--...args:string) {
+  run docker compose {...args}
+}
+
+task exec(service: string,   --   ...cmd  : string) { run docker compose exec {service} {...cmd} }
+
+# Too long for one line: the `--` stays with its parameter.
+task deploy(target: "staging" | "production", --dry-run, -n: bool, --timeout: duration = 5m, -- ...kubectl_arguments: string) {
+  run kubectl {...kubectl_arguments}
+}
+
+fn main(-- ...args) { print(args) }

@@ -1,0 +1,23 @@
+error[arg]: missing argument `tool` for `wrap`
+  --> pass_through.ok:10:1
+   |
+10 | wrap()
+   | ^^^^^^
+   |
+   = note: `wrap` is declared at pass_through.ok:3:4
+error[arg]: `wrap` has no parameter `verbos`
+  --> pass_through.ok:11:13
+   |
+11 | wrap("git", verbos: true)
+   |             ^^^^^^
+   |
+   = note: `wrap` is declared at pass_through.ok:3:4
+   = help: did you mean `verbose`?
+error[name]: unknown name `arg`
+  --> pass_through.ok:12:7
+   |
+12 | print(arg)
+   |       ^^^ not defined here
+   |
+   = help: did you mean `args`?
+ok: 1 file checked: 3 errors

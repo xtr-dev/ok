@@ -1,0 +1,3 @@
+error: missing argument <service>
+usage: ok cli_pass_through_missing.ok <service> [--verbose] [--] cmd...
+run with --help for details

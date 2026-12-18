@@ -8,8 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- In a signature, `--` followed by a space and a name (`-- verbose: bool`) is now a syntax error. Before, it declared the flag `--verbose`. Write the flag without the space; the error says so. A `--` on its own now marks a pass-through rest parameter (see Added).
+
 ### Added
 
+- **Pass-through rest parameters.** A `--` in a signature, directly before the rest parameter, makes a task or script hand its arguments to another command without a `--` on the command line: with `task dc(--verbose, -v: bool, -- ...args: string) { run docker compose {...args} }`, `ok dc up -d web --build` gives `args = ["up", "-d", "web", "--build"]`. The task's own flags and positional parameters are read first. The rest begins at the first argument that is not one of them, which is a plain word or a flag the task does not declare (`ok dc -f prod.yml up`), and from there every argument is passed on as typed, including `--help` and `--`. `ok dc --help` still prints the help of the task, whose usage line reads `ok dc [--verbose] [--] args...`. A mistyped flag of the task is passed on too, so the other command reports it. A `--` on the command line keeps working. Shell completion stops offering the task's flags once the rest has begun. The guide page [Command-line scripts](https://okrun.dev/docs/script-cli/) has a section on it.
 - A container image, `ghcr.io/xtr-dev/ok`, for `linux/amd64` and `linux/arm64`, published with every release from 0.5.0 on. It holds the release's Linux binary at `/ok` and nothing else, so `COPY --from=ghcr.io/xtr-dev/ok:0.5.0 /ok /usr/local/bin/ok` adds ok to an image of your own. The README section "Container image" lists the tags and the limits of running the image directly.
 
 ## [0.5.0] - 2026-12-11

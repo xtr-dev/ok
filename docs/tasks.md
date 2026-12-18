@@ -153,6 +153,8 @@ run with --help for details
 
 ok's own options, such as `--dry-run` or `--jobs`, go before the task name: `ok --dry-run greet bas`. Everything after the task name belongs to the task.
 
+A task that wraps another command, such as `ok dc up -d` for `docker compose up -d`, can pass the arguments it does not know on to that command. Write `--` before the rest parameter, as in `task dc(-- ...args: string)`. [Passing arguments on to another command](script-cli.md#passing-arguments-on-to-another-command) shows how the command line is then read.
+
 A relative `path` argument is resolved against the directory you ran `ok` from, although the task runs in the project root. For a task `count` with a `path` parameter, `ok count notes.md` in a subdirectory reads the `notes.md` of that subdirectory.
 
 ## Dependencies with `needs`

@@ -1104,3 +1104,19 @@ Requested by Bas: a container image with a minimal ok in it.
 **No CA certificates, shell or user in the image.** The main use is `COPY --from=ghcr.io/xtr-dev/ok:X.Y.Z /ok ...` into an image that has its own certificates and tools. Bundling a certificate file would add data that goes stale between releases and that someone has to keep current. The cost is that `fetch` over HTTPS fails when the image is run directly, unless a certificate file is mounted and named in `SSL_CERT_FILE`; the README says so.
 
 **Tags are `X.Y.Z`, `X.Y` and `latest`.** `latest` moves only for the release GitHub marks as latest, and a pre-release gets only its own tag, so rebuilding an old tag by hand cannot move `latest` backwards.
+
+## 2026-12-18 (pass-through rest parameters)
+
+Approved by the project owners as a syntax change: a task that wraps another command (`ok dc up -d` for `docker compose up -d`) should not need `--` on the command line.
+
+**A `--` in the signature, directly before the rest parameter: `-- ...args: string`.** It is the `--` the user would otherwise type, moved to where the task is declared, so it reads as what it does. A `raw` type was considered and dropped, because the property is not one of the values (they are plain strings) but of how the command line is split, and a type would suggest that `list[raw]` or a `raw` flag mean something. An annotation would be the first one in the language, and a keyword would take a name away from scripts for one use. The `--` needs no new token: a flag is `--` with its name attached, and a `--` followed by anything but a name was a syntax error. One accepted form changes: `-- name: bool`, with a space, declared the flag `--name` and the formatter kept the space. It is now an error with a help line, because next to `-- ...args` it reads as something it is not.
+
+**The rest begins at the first argument that is not the signature's own, which includes an unknown flag.** The stricter rule, where only a positional word starts the rest, would reject `ok dc -f prod.yml up`, and options before the subcommand are common in the tools people wrap (`docker compose -f`, `git -C`, `kubectl -n`). The cost is that a mistyped flag of the task (`--verbos`) is forwarded without an error and the other command reports it instead. ok's own options after the task name are forwarded too, without the "put them before the name" hint. A flag of the signature that is used wrongly (`--out` without a value) is still an argument error.
+
+**An unknown flag does not fill a positional parameter.** With `exec(service: string, -- ...cmd: string)`, `ok exec -x` reports the missing `service`. Taking `-x` as the service would hide the mistake and run a command against a service named `-x`.
+
+**A group of short letters is the signature's own only when every letter is a declared flag or `h`.** `-vd` with a declared `-v` is forwarded whole, without setting `verbose`: taking a word half apart would give the other command a flag the user did not type. Without pass-through, `-xh` prints help for any letter `x`; here `-lh` is forwarded when `-l` is not declared, because `ls -lh` style groups are common in forwarded commands.
+
+**The `--` and the `...` must be on one line, and the element type is `string` or left out.** The arguments are forwarded as typed, so converting them to `int` or `path` (which would also resolve them against the invocation directory) contradicts the purpose. The marker is allowed in any `fn` or `task` signature and has an effect only where a command line is read: `main` and tasks. Calls from code and `needs` follow the rules of every rest parameter.
+
+**Help shows `[--] args...` last in the usage line.** Nothing after the first forwarded argument is read as a flag of the signature, so the usage line puts the flags before it, unlike a plain rest parameter, which stays where positional arguments are listed.
