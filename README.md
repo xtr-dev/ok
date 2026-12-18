@@ -28,14 +28,14 @@ Then check that it runs:
 
 ```
 $ ok --version
-ok 0.5.0
+ok 0.6.0
 ```
 
 The scripts download the binary for your machine from the latest release
 and check it against the release's `SHA256SUMS`. On Linux and macOS it goes
 to `~/.local/bin`; if that folder is not on your PATH, the script prints the
 line to add. On Windows it goes to `%LOCALAPPDATA%\ok\bin`, which the script
-adds to your PATH. Run the script again to update. `OK_VERSION=0.5.0` pins a
+adds to your PATH. Run the script again to update. `OK_VERSION=0.6.0` pins a
 version and `OK_INSTALL_DIR` changes the folder.
 
 Because the name is short, a shell alias or another tool could also be
@@ -213,7 +213,7 @@ details.
   one piece of code from the command line.
 - A task cannot be restricted in what it may do. Trust decides whether a
   project's tasks run at all, and nothing more.
-- ok is at version 0.5. A release before 1.0 can change behaviour; the
+- ok is at version 0.6. A release before 1.0 can change behaviour; the
   changelog puts such changes first and says what to do.
 
 Section 20 of [`SPEC.md`](SPEC.md) lists what is reserved for later
@@ -255,16 +255,16 @@ for `linux/amd64` and `linux/arm64`. It holds the release's Linux binary at
 own:
 
 ```dockerfile
-COPY --from=ghcr.io/xtr-dev/ok:0.5.0 /ok /usr/local/bin/ok
+COPY --from=ghcr.io/xtr-dev/ok:0.6.0 /ok /usr/local/bin/ok
 ```
 
-The tags are the version (`0.5.0`), the minor version (`0.5`, which follows
+The tags are the version (`0.6.0`), the minor version (`0.6`, which follows
 patch releases) and `latest`.
 
 The image can also run a project that is mounted at `/work`:
 
 ```sh
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/xtr-dev/ok:0.5.0 --trust build
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/xtr-dev/ok:0.6.0 --trust build
 ```
 
 Because the image has only ok in it:

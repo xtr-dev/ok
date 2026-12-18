@@ -42,7 +42,7 @@ To check the installation, print the version:
 ok --version
 ```
 
-This prints `ok` and a version number, for example `ok 0.5.0`. A shell alias or another program can also be called `ok`, because the name is short. If the command prints something else, `which ok` shows which program runs.
+This prints `ok` and a version number, for example `ok 0.6.0`. A shell alias or another program can also be called `ok`, because the name is short. If the command prints something else, `which ok` shows which program runs.
 
 Each release is also a container image, `ghcr.io/xtr-dev/ok`, for `linux/amd64` and `linux/arm64`. It holds only the ok binary, at `/ok`, so the usual way to use it is one line in a Dockerfile of your own: `COPY --from=ghcr.io/xtr-dev/ok:0.5.0 /ok /usr/local/bin/ok`. The [README](https://github.com/xtr-dev/ok#container-image) describes the tags and what running the image directly can and cannot do.
 

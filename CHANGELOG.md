@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+A task or script that wraps another command can now pass its arguments on without a `--` on the command line, and each release is also a container image. One syntax change needs attention: `-- name` with a space in a signature no longer declares a flag.
+
 ### Changed
 
 - In a signature, `--` followed by a space and a name (`-- verbose: bool`) is now a syntax error. Before, it declared the flag `--verbose`. Write the flag without the space; the error says so. A `--` on its own now marks a pass-through rest parameter (see Added).
